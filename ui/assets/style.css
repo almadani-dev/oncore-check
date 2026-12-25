@@ -110,6 +110,7 @@ button:disabled{opacity:.6;cursor:default}
 .chart figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px}
 .chart figcaption .n,.axis{color:var(--soft);font-size:14px}
 .frame{position:relative;margin:10px 0 4px;touch-action:pan-y}
+.frame>*{pointer-events:none}
 .frame .plot{height:170px}
 .frame .max{position:absolute;top:4px;inset-inline-end:8px;font-size:13px;color:var(--soft)}
 .cross{position:absolute;inset-block:0;width:1px;background:var(--ink);opacity:.55;pointer-events:none}

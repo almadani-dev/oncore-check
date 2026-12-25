@@ -2736,6 +2736,7 @@ dependencies = [
  "console_error_panic_hook",
  "gloo-timers",
  "leptos",
+ "oncore-device",
  "serde",
  "serde-wasm-bindgen",
  "wasm-bindgen",

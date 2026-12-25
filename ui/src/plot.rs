@@ -73,9 +73,9 @@ pub fn Chart(label: &'static str, points: Signal<Vec<Option<f64>>>, unit: Unit) 
     let hover = RwSignal::new(None::<usize>);
     let top = move || points.with(|p| unit.show(unit.top(p)));
     let place = move |e: leptos::ev::PointerEvent| {
-        let Some(el) = e.current_target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<leptos::web_sys::Element>(t).ok()) else { return };
-        let r = el.get_bounding_client_rect();
-        let part = (e.client_x() as f64 - r.left()) / r.width().max(1.0);
+        let Some(el) = e.current_target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<leptos::web_sys::HtmlElement>(t).ok()) else { return };
+        // محتوى الإطار ما بيمسك الماوس (style.css)، فالمكان محسوب من الإطار نفسه
+        let part = e.offset_x() as f64 / el.offset_width().max(1) as f64;
         hover.set(Some((part.clamp(0.0, 1.0) * (POINTS - 1) as f64).round() as usize));
     };
     let readout = move || {

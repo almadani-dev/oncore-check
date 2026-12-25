@@ -77,13 +77,34 @@ impl Monitor {
 
 /// ‏"12th Gen Intel(R) Core(TM) i7-12700H" ← ‏"Core i7-12700H"
 pub fn short_cpu(name: &str) -> String {
-    name.into()
+    let name = name.replace("(R)", "").replace("(TM)", "");
+    let start = ["Core", "Ryzen", "Xeon", "Celeron", "Pentium", "Athlon"].iter().find_map(|k| name.find(k)).unwrap_or(0);
+    let words: Vec<&str> = name[start..].split_whitespace().take_while(|w| !["CPU", "with", "@"].contains(w)).collect();
+    // ‏"6-Core Processor" بالآخر
+    let end = words.iter().position(|w| w.ends_with("-Core")).unwrap_or(words.len());
+    words[..end].join(" ")
 }
 
 impl System {
     /// الاسم اللي بيعرفه الناس، ومعه الشركة
     pub fn title(&self) -> Option<String> {
-        None
+        let maker = self.manufacturer.as_deref().and_then(clean).map(|m| match m.to_ascii_lowercase() {
+            l if l.contains("lenovo") => "Lenovo".into(),
+            l if l.contains("asus") => "ASUS".into(),
+            l if l.starts_with("hp") || l.contains("hewlett") => "HP".into(),
+            _ => m.trim_end_matches(" Inc.").trim_end_matches(" Corporation").to_string(),
+        });
+        let model = self.model.as_deref().and_then(clean);
+        // لينوفو بتحط رقم المصنع مكان الاسم، والاسم بالعيلة
+        let name = match (maker.as_deref(), self.system_family.as_deref().and_then(clean), &model) {
+            (Some("Lenovo"), Some(family), Some(model)) => Some(format!("{family} ({model})")),
+            _ => model,
+        };
+        match (maker, name) {
+            (Some(m), Some(n)) if n.to_ascii_lowercase().contains(&m.to_ascii_lowercase()) => Some(n),
+            (Some(m), Some(n)) => Some(format!("{m} {n}")),
+            (m, n) => n.or(m),
+        }
     }
 }
 
