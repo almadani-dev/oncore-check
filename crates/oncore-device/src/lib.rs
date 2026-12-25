@@ -1,7 +1,10 @@
 //! كل اللي منعرفه عن الجهاز: الأنواع والحساب. بدون أي نداء لويندوز، فبينفحص على أي نظام وبتستعمله الواجهة كمان.
 pub mod counters;
 pub mod edid;
+pub mod exam;
 pub mod facts;
 pub mod health;
+pub mod kernels;
 pub mod locks;
 pub mod model;
+pub mod score;
