@@ -315,20 +315,70 @@ pub struct Snapshot {
 }
 
 impl From<Device> for Snapshot {
-    fn from(_d: Device) -> Self {
-        Self::default()
+    fn from(d: Device) -> Self {
+        use Section::Ready;
+        Self {
+            demo: false,
+            admin: d.admin,
+            machine: Ready(Machine { system: d.system, bios: d.bios, board: d.board, windows: d.windows }),
+            cpu: Ready(d.cpu),
+            ram: Ready(d.ram),
+            disks: Ready(Disks { disks: d.disks, volumes: d.volumes }),
+            gpus: Ready(d.gpus),
+            monitors: Ready(d.monitors),
+            battery: Ready(d.battery),
+            network: Ready(d.network),
+            others: Ready(Others { devices: d.devices, problem_devices: d.problem_devices }),
+            locks: Ready(d.locks),
+            speed: Ready(Speed::default()),
+        }
     }
 }
 
 impl Snapshot {
     /// اللي انقرأ لحد هلق، بشكل ملفات `fixtures/`
-    pub fn device(&self, _captured: String) -> Device {
-        Device::default()
+    pub fn device(&self, captured: String) -> Device {
+        fn got<T: Clone + Default>(s: &Section<T>) -> T {
+            s.ready().cloned().unwrap_or_default()
+        }
+        let (m, d, o) = (got(&self.machine), got(&self.disks), got(&self.others));
+        Device {
+            captured,
+            admin: self.admin,
+            system: m.system,
+            bios: m.bios,
+            board: m.board,
+            windows: m.windows,
+            cpu: got(&self.cpu),
+            ram: got(&self.ram),
+            disks: d.disks,
+            volumes: d.volumes,
+            gpus: got(&self.gpus),
+            monitors: got(&self.monitors),
+            battery: got(&self.battery),
+            network: got(&self.network),
+            devices: o.devices,
+            problem_devices: o.problem_devices,
+            locks: got(&self.locks),
+        }
     }
 
     /// ما ضل إشي عم ينقرأ
     pub fn settled(&self) -> bool {
-        true
+        fn done<T>(s: &Section<T>) -> bool {
+            !matches!(s, Section::Reading)
+        }
+        done(&self.machine)
+            && done(&self.cpu)
+            && done(&self.ram)
+            && done(&self.disks)
+            && done(&self.gpus)
+            && done(&self.monitors)
+            && done(&self.battery)
+            && done(&self.network)
+            && done(&self.others)
+            && done(&self.locks)
+            && done(&self.speed)
     }
 }
 

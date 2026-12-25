@@ -2,18 +2,33 @@
 use std::collections::BTreeMap;
 
 /// ‏"0 C: D:" يعني الهارد رقم 0
-pub fn disk_index(_instance: &str) -> Option<u32> {
-    None
+pub fn disk_index(instance: &str) -> Option<u32> {
+    instance.split(' ').next()?.parse().ok()
 }
 
 /// ‏"pid_1234_luid_0x00000000_0x0000D3A1_phys_0_eng_0_engtype_3D": الكرت (LUID)، والمحرّك جوّاه
-pub fn gpu_engine(_instance: &str) -> Option<(u64, u32)> {
-    None
+pub fn gpu_engine(instance: &str) -> Option<(u64, u32)> {
+    let mut parts = instance.split('_').skip_while(|p| *p != "luid").skip(1);
+    let mut half = || u64::from_str_radix(parts.next()?.strip_prefix("0x")?, 16).ok();
+    let luid = half()? << 32 | half()?;
+    let engine = instance.split("_eng_").nth(1)?.split('_').next()?.parse().ok()?;
+    Some((luid, engine))
 }
 
 /// استخدام كل كرت: كل محرّك مجموع البرامج اللي عليه، والكرت أكثر محرّك مشغول (مثل Task Manager)
-pub fn gpu_usage<'a>(_readings: impl IntoIterator<Item = (&'a str, f64)>) -> BTreeMap<u64, f64> {
-    BTreeMap::new()
+pub fn gpu_usage<'a>(readings: impl IntoIterator<Item = (&'a str, f64)>) -> BTreeMap<u64, f64> {
+    let mut engines = BTreeMap::<(u64, u32), f64>::new();
+    for (name, pct) in readings {
+        if let Some(key) = gpu_engine(name) {
+            *engines.entry(key).or_default() += pct;
+        }
+    }
+    let mut cards = BTreeMap::<u64, f64>::new();
+    for ((luid, _), pct) in engines {
+        let top = cards.entry(luid).or_default();
+        *top = top.max(pct.min(100.0));
+    }
+    cards
 }
 
 #[cfg(test)]

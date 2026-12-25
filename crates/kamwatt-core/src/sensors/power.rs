@@ -66,7 +66,7 @@ pub struct BatteryDetails {
 }
 
 pub fn battery_details() -> Vec<BatteryDetails> {
-    battery_paths().iter().filter_map(|p| unsafe { with_battery(p, details) }).collect()
+    battery_paths().iter().filter_map(|p| unsafe { with_battery(p, |h, tag, info| details(h, tag, info)) }).collect()
 }
 
 unsafe fn details(h: HANDLE, tag: u32, info: &BATTERY_INFORMATION) -> Option<BatteryDetails> {
