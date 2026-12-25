@@ -1,8 +1,10 @@
 //! على جهاز ويندوز حقيقي أو وهمي: كل قارئ بيخلص، والأرقام معقولة.
 #![cfg(windows)]
 use oncore_device::health::Health;
+use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
 use oncore_windows::{disks, live::LiveReader, screens, specs, speed};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::{Duration, Instant};
 
 #[test]
 fn every_reader_returns() {
@@ -59,9 +61,67 @@ fn live_numbers_make_sense() {
 
 #[test]
 fn speed_is_quick_and_real() {
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let s = speed::measure(false, false, false);
     println!("{s:?} {:?}", start.elapsed());
     assert!(start.elapsed() < Duration::from_secs(15));
     assert!(s.cpu_single.unwrap() > 0 && s.cpu_multi.unwrap() > 0 && s.ram_gbps.unwrap() > 0.0);
+}
+
+/// بيشغّل حمل لثواني، وبيتأكد إنه وقف بوقته
+fn timed<T: std::fmt::Debug>(secs: u64, run: impl FnOnce(&Ctl) -> T) -> T {
+    let (stop, start) = (AtomicBool::new(false), Instant::now());
+    let out = run(&Ctl::new(&stop, Duration::from_secs(secs)));
+    println!("{out:?}");
+    assert!(start.elapsed() < Duration::from_secs(secs + 3), "{:?}", start.elapsed());
+    out
+}
+
+#[test]
+fn cpu_load_gives_right_answers() {
+    let r = timed(8, |c| cpu::run(c, false));
+    assert_eq!(r.errors, 0);
+    assert!(r.points > 0 && r.vs_peak.is_some());
+}
+
+#[test]
+fn ram_load_finds_no_errors() {
+    let r = timed(8, |c| ram::run(c, 0)).unwrap();
+    assert_eq!(r.errors, 0);
+    assert!(r.tested >= 128 << 20 && r.tested < r.total);
+}
+
+#[test]
+fn gpu_load_keeps_the_same_answer() {
+    let r = timed(8, |c| gpu::run(c, "Microsoft Basic Render Driver", false)).unwrap();
+    assert!(r.errors == 0 && !r.lost && r.gflops > 0.1);
+    assert!(gpu::run(&Ctl::new(&AtomicBool::new(false), Duration::from_secs(1)), "no such card", false).is_err());
+}
+
+#[test]
+fn disk_samples_are_readable() {
+    let r = timed(3, |c| disk::scan(0, c)).unwrap();
+    assert_eq!(r.errors, 0);
+    assert!(r.read_bytes > 1 << 20);
+    assert!(disk::scan(63, &Ctl::new(&AtomicBool::new(false), Duration::from_secs(1))).is_err());
+}
+
+#[test]
+fn battery_without_a_battery_is_not_tested() {
+    let r = timed(3, |c| battery::run(c, None));
+    assert_eq!((r.secs, r.health_pct), (0.0, None));
+}
+
+#[test]
+fn stop_is_quick() {
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(Duration::from_secs(3));
+            stop.store(true, Relaxed);
+        });
+        let start = Instant::now();
+        let _ = ram::run(&Ctl::new(&stop, Duration::from_secs(60)), 0);
+        assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+    });
 }

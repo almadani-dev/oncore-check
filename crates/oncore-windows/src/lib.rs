@@ -5,6 +5,7 @@ pub mod live;
 pub mod screens;
 pub mod specs;
 pub mod speed;
+pub mod stress;
 
 use serde::de::DeserializeOwned;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};

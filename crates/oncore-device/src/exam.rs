@@ -1,5 +1,5 @@
 //! الفحص التلقائي: شو بينقاس لكل قطعة، وكم حصتها من الوقت.
-use crate::health::Health;
+use crate::{health::Health, model::Disk};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -100,6 +100,27 @@ pub enum Measured {
     Battery(BatteryRun),
 }
 
+impl DiskKind {
+    pub fn of(_d: &Disk) -> Self {
+        Self::Other
+    }
+}
+
+/// متوسط آخر ثلث: بعد ما القطعة تسخن وتستقر
+pub fn last_third(_v: &[f64]) -> Option<f64> {
+    None
+}
+
+/// آخر ثلث من أعلى 3 ثواني ورا بعض. ثانية وحدة ممكن تكون صدفة
+pub fn steady(_rates: &[f64]) -> Option<f64> {
+    None
+}
+
+/// أكبر نزول خلال `window` قراءة ورا بعض
+pub fn biggest_drop(_levels: &[f64], _window: usize) -> f64 {
+    0.0
+}
+
 /// القطع بترتيب الفحص ومدة كل وحدة. البطارية آخر إشي لأنها بدها فصل الشاحن
 pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(PartId, Duration)> {
     let gpus = parts.iter().filter(|p| matches!(p, PartId::Gpu(_))).count().max(1) as u32;
@@ -147,5 +168,40 @@ mod tests {
         assert_eq!(secs(5, &[Cpu]), [(Cpu, 75)]);
         assert_eq!(secs(5, &[Cpu, Ram]), [(Ram, 90), (Cpu, 75)]);
         assert_eq!(secs(5, &[]), []);
+    }
+
+    #[test]
+    fn end_of_the_run_against_its_best() {
+        assert_eq!(last_third(&[9.0, 9.0, 9.0, 9.0, 3.0, 5.0]), Some(4.0));
+        assert_eq!(last_third(&[]), None);
+        // نزل للنص بعد ما سخن
+        assert_eq!(steady(&[10.0, 10.0, 10.0, 8.0, 6.0, 6.0, 5.0, 5.0, 5.0]), Some(0.5));
+        // قفزة ثانية وحدة ما بتنحسب أعلى سرعة
+        let v = steady(&[10.0, 40.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0]).unwrap();
+        assert!((0.49..0.51).contains(&v), "{v}");
+        assert_eq!(steady(&[10.0; 5]), None, "أقصر من إنه ينحكم عليه");
+        assert_eq!(steady(&[0.0; 9]), None);
+    }
+
+    #[test]
+    fn battery_drop_inside_a_window() {
+        assert_eq!(biggest_drop(&[80.0, 80.0, 79.0, 79.0, 78.0], 2), 1.0);
+        assert_eq!(biggest_drop(&[80.0, 79.0, 78.0, 77.0], 10), 3.0);
+        assert_eq!(biggest_drop(&[50.0, 41.0, 41.0, 60.0], 2), 9.0);
+        assert_eq!(biggest_drop(&[50.0, 51.0], 10), 0.0);
+        assert_eq!(biggest_drop(&[], 10), 0.0);
+    }
+
+    #[test]
+    fn disk_kinds() {
+        let kind = |bus: &str, media: &str| {
+            DiskKind::of(&Disk { bus_type: Some(bus.into()), media_type: Some(media.into()), ..Default::default() })
+        };
+        assert_eq!(kind("NVMe", "SSD"), DiskKind::Nvme);
+        assert_eq!(kind("SATA", "SSD"), DiskKind::Sata);
+        assert_eq!(kind("SATA", "HDD"), DiskKind::Hdd);
+        assert_eq!(kind("RAID", "SSD"), DiskKind::Other, "ممكن يكون NVMe ورا RAID");
+        assert_eq!(kind("MMC", "SSD"), DiskKind::Other);
+        assert_eq!(DiskKind::of(&Disk::default()), DiskKind::Other);
     }
 }

@@ -14,15 +14,24 @@ const REF_SINGLE: f64 = 1.6e9;
 const REF_MULTI: f64 = 1.6e10;
 const BLOCK: usize = 1 << 20;
 
+/// نقاط كل الأنوية لحالها، ثانية وحدة
+pub fn cpu_points() -> u32 {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    (cpu(threads) / REF_MULTI * 1000.0).round() as u32
+}
+
+/// سرعة هارد ويندوز لحالها
+pub fn disk_mbps(rotating: bool) -> Option<f64> {
+    disk(if rotating { 1 } else { 4 })
+}
+
 /// `rotating`: هارد بقرص، فالقراءة من أكثر من مكان بتبطّئه
 pub fn measure(rotating: bool, on_battery: bool, busy: bool) -> Speed {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let points = |rate: f64, reference: f64| Some((rate / reference * 1000.0).round() as u32);
     Speed {
-        cpu_single: points(cpu(1), REF_SINGLE),
-        cpu_multi: points(cpu(threads), REF_MULTI),
+        cpu_single: Some((cpu(1) / REF_SINGLE * 1000.0).round() as u32),
+        cpu_multi: Some(cpu_points()),
         ram_gbps: Some(ram()),
-        disk_mbps: disk(if rotating { 1 } else { 4 }),
+        disk_mbps: disk_mbps(rotating),
         on_battery,
         busy,
     }
