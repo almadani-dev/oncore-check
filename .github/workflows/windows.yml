@@ -56,7 +56,7 @@ jobs:
           ok=0
           # أول مرة على الـ runner نفسه، وثاني مرة على البيانات التجريبية
           for args in '' '--demo fixtures/hp-victus.json'; do
-            ./target/release/oncore-check.exe $args & app=$!
+            ./target/release/oncore-check.exe $args 2>> out/shots.txt & app=$!
             cargo xtask shot out >> out/shots.txt 2>&1 || { ok=1; break; }
             kill $app; wait $app 2>/dev/null || true; sleep 4
           done

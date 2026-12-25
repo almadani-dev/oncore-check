@@ -122,6 +122,7 @@ mod tests {
             ("Intel(R) Core(TM) Ultra 7 155H", "Core Ultra 7 155H"),
             ("AMD Ryzen 5 3600 6-Core Processor", "Ryzen 5 3600"),
             ("Snapdragon X Elite", "Snapdragon X Elite"),
+            ("AMD EPYC 9V74 80-Core Processor", "AMD EPYC 9V74"),
         ] {
             assert_eq!(short_cpu(long), short);
         }
