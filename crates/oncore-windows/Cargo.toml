@@ -1,0 +1,34 @@
+[package]
+name = "oncore-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reads the computer from Windows into the types of oncore-device. Reads only, writes nothing"
+
+[dependencies]
+kamwatt-core = { path = "../kamwatt-core" }
+oncore-device = { path = "../oncore-device" }
+serde = { version = "1.0.230", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_Display",
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Performance",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+windows-registry = "0.6.1"
+wmi = "0.18.4"

@@ -10,6 +10,7 @@ use crate::battery::BatteryTracker;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use amd::read_with as amd_read_with;
+pub use power::{battery_details, BatteryDetails};
 
 pub fn unix_now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())

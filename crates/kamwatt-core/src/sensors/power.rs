@@ -52,6 +52,43 @@ pub fn battery() -> Option<Battery> {
     sum
 }
 
+/// مواصفات البطارية وحالتها، بنفس القواعد: بطارية الجهاز بس، وبالـ mWh
+#[derive(Clone, Debug, Default)]
+pub struct BatteryDetails {
+    pub manufacturer: Option<String>,
+    pub chemistry: Option<String>,
+    pub design_mwh: Option<u32>,
+    pub full_mwh: Option<u32>,
+    /// صفر من الجهاز يعني ما بيعدّ
+    pub cycles: Option<u32>,
+    pub remaining_mwh: Option<u32>,
+    pub voltage_mv: Option<u32>,
+}
+
+pub fn battery_details() -> Vec<BatteryDetails> {
+    battery_paths().iter().filter_map(|p| unsafe { with_battery(p, details) }).collect()
+}
+
+unsafe fn details(h: HANDLE, tag: u32, info: &BATTERY_INFORMATION) -> Option<BatteryDetails> {
+    let known = |v: u32| (v != UNKNOWN && v != 0).then_some(v);
+    let q = BATTERY_QUERY_INFORMATION { BatteryTag: tag, InformationLevel: BatteryManufactureName, AtRate: 0 };
+    let mut name = [0u16; 128];
+    let has_name = ioctl(h, IOCTL_BATTERY_QUERY_INFORMATION, &q, &mut name);
+    let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
+    let w = BATTERY_WAIT_STATUS { BatteryTag: tag, ..Default::default() };
+    let mut st = BATTERY_STATUS::default();
+    let has_status = ioctl(h, IOCTL_BATTERY_QUERY_STATUS, &w, &mut st);
+    Some(BatteryDetails {
+        manufacturer: has_name.then(|| String::from_utf16_lossy(&name[..end])),
+        chemistry: Some(String::from_utf8_lossy(&info.Chemistry).trim_end_matches('\0').to_string()),
+        design_mwh: known(info.DesignedCapacity),
+        full_mwh: known(info.FullChargedCapacity),
+        cycles: known(info.CycleCount),
+        remaining_mwh: has_status.then_some(st.Capacity).filter(|c| *c != UNKNOWN),
+        voltage_mv: has_status.then_some(st.Voltage).and_then(known),
+    })
+}
+
 fn battery_paths() -> Vec<Vec<u16>> {
     unsafe {
         let mut len = 0u32;
@@ -82,6 +119,14 @@ unsafe fn ioctl<I, O>(h: HANDLE, code: u32, input: &I, out: &mut O) -> bool {
 }
 
 unsafe fn battery_status(path: &[u16]) -> Option<BATTERY_STATUS> {
+    with_battery(path, |h, tag, _| {
+        let w = BATTERY_WAIT_STATUS { BatteryTag: tag, ..Default::default() };
+        let mut st = BATTERY_STATUS::default();
+        ioctl(h, IOCTL_BATTERY_QUERY_STATUS, &w, &mut st).then_some(st)
+    })
+}
+
+unsafe fn with_battery<T>(path: &[u16], f: impl FnOnce(HANDLE, u32, &BATTERY_INFORMATION) -> Option<T>) -> Option<T> {
     let h = CreateFileW(
         path.as_ptr(),
         GENERIC_READ | GENERIC_WRITE,
@@ -107,9 +152,7 @@ unsafe fn battery_status(path: &[u16]) -> Option<BATTERY_STATUS> {
         {
             return None;
         }
-        let w = BATTERY_WAIT_STATUS { BatteryTag: tag, ..Default::default() };
-        let mut st = BATTERY_STATUS::default();
-        ioctl(h, IOCTL_BATTERY_QUERY_STATUS, &w, &mut st).then_some(st)
+        f(h, tag, &info)
     })();
     CloseHandle(h);
     r
