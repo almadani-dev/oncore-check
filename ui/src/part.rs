@@ -43,8 +43,8 @@ fn tables(card: Card, s: &Snapshot) -> Vec<(String, Vec<Row>)> {
                 let cache = |kb: Option<u32>| kb.filter(|k| *k > 0).map(|k| ltr(format!("{:.1} MB", k as f64 / 1024.0)));
                 let mut rows = vec![
                     row(T.model, latin(&c.name)),
-                    row(T.cores.many.replace("{} ", ""), c.number_of_cores.map(|n| count(n.into(), &T.cores))),
-                    row(T.threads.many.replace("{} ", ""), c.number_of_logical_processors.map(|n| count(n.into(), &T.threads))),
+                    row(T.cores_label, c.number_of_cores.map(|n| count(n.into(), &T.cores))),
+                    row(T.threads_label, c.number_of_logical_processors.map(|n| count(n.into(), &T.threads))),
                     row(T.base_clock, c.max_clock_speed.map(|m| ltr(format!("{:.1} GHz", m as f64 / 1000.0)))),
                     row(fill(T.cache, &["L2"]), cache(c.l2_cache_size)),
                     row(fill(T.cache, &["L3"]), cache(c.l3_cache_size)),
@@ -169,7 +169,7 @@ fn tables(card: Card, s: &Snapshot) -> Vec<(String, Vec<Row>)> {
                 vec![
                     row(T.model, Some(screen_name(m))),
                     row(T.maker, latin(&m.manufacturer)),
-                    row(T.size, m.inches().map(|v| fill(T.inches, &[&format!("{v:.1}")]))),
+                    row(T.size, inches(m)),
                     row(T.resolution, mode(m.current)),
                     row(T.best_mode, mode(m.best)),
                     row(T.made_in, m.year.map(ltr)),
@@ -307,6 +307,10 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
     let remarks = Memo::new(move |_| app.snap.with(|s| notes(card, s)));
     let measuring = Memo::new(move |_| app.snap.with(|s| s.speed == Section::Reading));
     let speed = Memo::new(move |_| app.snap.with(|s| has_speed(card, s)));
+    let asleep = Memo::new(move |_| {
+        let Card::Gpu(i) = card else { return false };
+        app.snap.with(|s| app.now.with(|l| l.as_ref().and_then(|l| gpu_live(l, s, i)).is_some_and(|g| g.asleep)))
+    });
     let needs_admin = Memo::new(move |_| {
         app.snap.with(|s| s.disks.ready().and_then(|d| d.disks.get(card.index())).is_some_and(|d| d.health == Health::NeedsAdmin))
     });
@@ -358,6 +362,9 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
                     </div>
                 }).collect_view()}
             </div>
+            <Show when=move || asleep.get()>
+                <p class="note quiet"><Icon path=icons::INFO/>{T.asleep_why}</p>
+            </Show>
             {move || remarks.get().into_iter().map(|(tone, text)| view! {
                 <p class=format!("note {}", tone.class())><Icon path=tone.icon()/>{text}</p>
             }).collect_view()}

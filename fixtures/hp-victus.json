@@ -125,7 +125,12 @@
    "week": 10,
    "width_cm": 34,
    "height_cm": 19,
-   "connection": 2147483648
+   "connection": 2147483648,
+   "current": {
+    "width": 1920,
+    "height": 1080,
+    "hz": 144
+   }
   }
  ],
  "battery": {

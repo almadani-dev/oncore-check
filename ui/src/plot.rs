@@ -71,7 +71,7 @@ pub fn Spark(points: Signal<Vec<Option<f64>>>, unit: Unit) -> impl IntoView {
 #[component]
 pub fn Chart(label: &'static str, points: Signal<Vec<Option<f64>>>, unit: Unit) -> impl IntoView {
     let hover = RwSignal::new(None::<usize>);
-    let top = move || points.with(|p| unit.show(unit.top(p)));
+    let top = move || points.with(|p| unit.show(unit.top(p)).replace(".0", ""));
     let place = move |e: leptos::ev::PointerEvent| {
         let Some(el) = e.current_target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<leptos::web_sys::HtmlElement>(t).ok()) else { return };
         // محتوى الإطار ما بيمسك الماوس (style.css)، فالمكان محسوب من الإطار نفسه

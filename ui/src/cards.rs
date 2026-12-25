@@ -264,7 +264,7 @@ impl Card {
                 let Some(m) = ready!(s.monitors).get(i) else { return none() };
                 face(
                     m.current.map_or_else(|| T.unknown.into(), |c| ltr(format!("{:.0} Hz", c.hz))),
-                    vec![Some(screen_name(m)), m.current.map(|c| ltr(format!("{}×{}", c.width, c.height)))],
+                    vec![Some(screen_name(m)), inches(m), m.current.map(|c| ltr(format!("{}×{}", c.width, c.height)))],
                     m.below_best().then(|| (Tone::Warn, T.below_best.into())),
                 )
             }
@@ -290,7 +290,7 @@ impl Card {
                     caption.map_or_else(|| T.unknown.into(), ltr),
                     vec![
                         w.display_version.as_deref().map(ltr),
-                        m.bios.date.as_deref().map(|d| format!("{}: {}", T.bios, ltr(d))),
+                        m.bios.date.as_deref().map(|d| format!("{}: {}", T.bios_date, ltr(d))),
                     ],
                     None,
                 )
@@ -346,7 +346,11 @@ pub fn screen_title(s: &Snapshot, i: usize) -> &'static str {
 
 pub fn screen_name(m: &Monitor) -> String {
     let code = || Some(format!("{} {}", m.manufacturer.as_deref()?, m.product.as_deref()?));
-    m.name.clone().or_else(code).map_or_else(|| T.unknown.into(), ltr)
+    m.name.as_deref().and_then(clean).or_else(code).map_or_else(|| T.unknown.into(), ltr)
+}
+
+pub fn inches(m: &Monitor) -> Option<String> {
+    m.inches().map(|v| fill(T.inches, &[&format!("{v:.1}")]))
 }
 
 /// الرام والأقسام: 1024، مثل ما ويندوز بيعرضها

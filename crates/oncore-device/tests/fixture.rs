@@ -51,3 +51,12 @@ fn snapshot_waits_for_slow_sections() {
     s.gpus = Section::Reading;
     assert!(!s.settled());
 }
+
+/// التسجيلات القديمة ما فيها رقم الهارد، والواجهة بتربط القراءة الحية والأقسام فيه
+#[test]
+fn old_capture_gets_disk_numbers() {
+    let snapshot = Snapshot::from(victus());
+    let all = snapshot.disks.ready().unwrap();
+    assert_eq!(all.disks[0].index, Some(0));
+    assert!(all.volumes.iter().all(|v| v.disk == Some(0)));
+}

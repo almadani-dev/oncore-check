@@ -118,6 +118,11 @@ button:disabled{opacity:.6;cursor:default}
 dl>div{display:flex;justify-content:space-between;gap:18px;padding:8px 0;border-top:1px solid var(--edge)}
 dl>div:first-child{border:none}
 h2+dl{margin-top:4px}
+/* جدول وحيد وعريض: عمودين، عشان الاسم يضل قريب من قيمته */
+@media(min-width:820px){
+  .tables>.card:only-child dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:44px}
+  .tables>.card:only-child dl>div:nth-child(2){border:none}
+}
 dt{color:var(--soft)}
 dd{font-weight:500;text-align:end}
 
