@@ -41,6 +41,10 @@ jobs:
         id: ui
         if: always()
         run: set -o pipefail; cargo clippy -p oncore-ui --target wasm32-unknown-unknown 2>&1 | tee out/ui.txt
+      # الواجهة جاهزة للمتصفح، عشان تنشاف قبل بناء ويندوز
+      - name: page
+        if: always() && steps.ui.outcome == 'success'
+        run: cargo xtask ui > out/page.txt 2>&1 && cp -r target/ui out/ui || tail -30 out/page.txt
       - name: publish results
         if: always()
         run: |
