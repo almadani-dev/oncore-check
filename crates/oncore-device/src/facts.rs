@@ -1,0 +1,102 @@
+//! أرقام محسوبة من القراءات.
+use crate::model::{Battery, Monitor, Ram};
+
+/// بيشيل الفراغات، والكلام اللي بتحطه المصانع بدل الاسم الحقيقي
+pub fn clean(_s: &str) -> Option<String> {
+    None
+}
+
+impl Battery {
+    /// السعة الحالية من الأصلية. البطارية الجديدة ممكن تكون فوق الأصلية، فأعلى إشي 100
+    pub fn health_pct(&self) -> Option<f64> {
+        None
+    }
+}
+
+impl Ram {
+    pub fn total_bytes(&self) -> u64 {
+        0
+    }
+
+    pub fn empty_slots(&self) -> Option<u32> {
+        None
+    }
+
+    pub fn kind(&self) -> Option<&'static str> {
+        None
+    }
+}
+
+impl Monitor {
+    pub fn inches(&self) -> Option<f64> {
+        None
+    }
+
+    pub fn internal(&self) -> bool {
+        false
+    }
+
+    /// شغالة على دقة أو تردد أقل من قدرتها
+    pub fn below_best(&self) -> bool {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Mode, Module};
+
+    fn battery(full: u64, design: u64) -> Battery {
+        Battery { full_mwh: Some(full), design_mwh: Some(design), ..Default::default() }
+    }
+
+    #[test]
+    fn names_are_cleaned() {
+        assert_eq!(clean("99U5700-034.A00G    ").as_deref(), Some("99U5700-034.A00G"));
+        for junk in ["", "   ", "To Be Filled By O.E.M.", "Default string", "System Product Name", "None", "0"] {
+            assert_eq!(clean(junk), None, "{junk:?}");
+        }
+    }
+
+    #[test]
+    fn battery_health() {
+        assert_eq!(battery(44987, 52552).health_pct().map(f64::round), Some(86.0));
+        assert_eq!(battery(53000, 52552).health_pct(), Some(100.0));
+        assert_eq!(battery(44987, 0).health_pct(), None);
+        assert_eq!(Battery::default().health_pct(), None);
+    }
+
+    #[test]
+    fn ram_summary() {
+        let stick = |gb: u64, kind| Module { capacity: Some(gb << 30), smbios_memory_type: Some(kind), ..Default::default() };
+        let ram = |kind| Ram { slots: Some(2), max_kb: None, modules: vec![stick(8, kind), stick(16, kind)] };
+        assert_eq!(ram(26).total_bytes(), 24 << 30);
+        assert_eq!(ram(26).empty_slots(), Some(0));
+        assert_eq!((ram(26).kind(), ram(34).kind(), ram(35).kind()), (Some("DDR4"), Some("DDR5"), Some("LPDDR5")));
+        assert_eq!(Ram { slots: Some(1), modules: ram(26).modules, max_kb: None }.empty_slots(), Some(0));
+    }
+
+    #[test]
+    fn screen_size_and_mode() {
+        let mode = |w, h, hz| Some(Mode { width: w, height: h, hz });
+        let mut m = Monitor { width_cm: Some(34), height_cm: Some(19), connection: Some(0x8000_0000), ..Default::default() };
+        assert_eq!(m.inches().map(|i| (i * 10.0).round() / 10.0), Some(15.3));
+        assert!(m.internal());
+        m.connection = Some(5);
+        assert!(!m.internal());
+        assert_eq!(Monitor { width_cm: Some(0), height_cm: Some(0), ..Default::default() }.inches(), None);
+        m.best = mode(1920, 1080, 144.0);
+        m.current = mode(1920, 1080, 143.98);
+        assert!(!m.below_best());
+        m.current = mode(1920, 1080, 60.0);
+        assert!(m.below_best());
+        m.current = mode(1280, 720, 144.0);
+        assert!(m.below_best());
+        // شاشة ملفوفة بالطول
+        m.current = mode(1080, 1920, 144.0);
+        assert!(!m.below_best());
+        m.best = None;
+        assert!(!m.below_best());
+    }
+}

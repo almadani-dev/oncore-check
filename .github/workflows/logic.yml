@@ -1,0 +1,56 @@
+# فحص سريع على لينكس: اختبارات الحساب، وفحص كود ويندوز والواجهة بدون بناء كامل. النتيجة على فرع ci-logic.
+name: logic
+on:
+  push:
+    branches-ignore: [main, ci-results, ci-logic]
+concurrency:
+  group: logic-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: logic-${{ hashFiles('**/Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            logic-${{ hashFiles('**/Cargo.toml') }}-
+            logic-
+      - run: mkdir -p out target/ui && touch target/ui/index.html && rustup component add clippy && rustup target add wasm32-unknown-unknown x86_64-pc-windows-gnu
+      - name: test
+        id: test
+        run: set -o pipefail; cargo test -p oncore-device 2>&1 | tee out/test.txt
+      - name: windows
+        id: windows
+        if: always()
+        run: set -o pipefail; sudo apt-get install -y -q gcc-mingw-w64-x86-64 > /dev/null && cargo clippy --workspace --exclude oncore-ui --all-targets --target x86_64-pc-windows-gnu 2>&1 | tee out/windows.txt
+      - name: ui
+        id: ui
+        if: always()
+        run: set -o pipefail; cargo clippy -p oncore-ui --target wasm32-unknown-unknown 2>&1 | tee out/ui.txt
+      - name: publish results
+        if: always()
+        run: |
+          {
+            echo "commit: $GITHUB_SHA"
+            echo "test: ${{ steps.test.outcome }} ($(grep -c '^test .* ok$' out/test.txt || true) ok, $(grep -c '^test .* FAILED$' out/test.txt || true) failed)"
+            echo "windows: ${{ steps.windows.outcome }} ($(grep -c '^warning' out/windows.txt || true) warnings)"
+            echo "ui: ${{ steps.ui.outcome }} ($(grep -c '^warning' out/ui.txt || true) warnings)"
+          } > out/summary.md
+          cp Cargo.lock out/
+          cd out && git init -q -b ci-logic && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "ci: ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-logic
