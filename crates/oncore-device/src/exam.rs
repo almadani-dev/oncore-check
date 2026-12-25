@@ -101,8 +101,26 @@ pub enum Measured {
 }
 
 /// القطع بترتيب الفحص ومدة كل وحدة. البطارية آخر إشي لأنها بدها فصل الشاحن
-pub fn plan(_minutes: u32, _parts: &[PartId]) -> Vec<(PartId, Duration)> {
-    vec![]
+pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(PartId, Duration)> {
+    let gpus = parts.iter().filter(|p| matches!(p, PartId::Gpu(_))).count().max(1) as u32;
+    let disks = parts.iter().filter(|p| matches!(p, PartId::Disk(_))).count().max(1) as u32;
+    // الترتيب والحصة من 100، والكروت والهاردات بتتقاسم حصتها
+    let share = |p: &PartId| match p {
+        PartId::Disk(_) => (0, 15, disks),
+        PartId::Ram => (1, 30, 1),
+        PartId::Cpu => (2, 25, 1),
+        PartId::Gpu(_) => (3, 20, gpus),
+        PartId::Battery => (4, 10, 1),
+    };
+    let mut parts = parts.to_vec();
+    parts.sort_by_key(|p| share(p).0);
+    parts
+        .into_iter()
+        .map(|p| {
+            let (_, percent, among) = share(&p);
+            (p, Duration::from_secs((minutes * 60 * percent / 100 / among) as u64))
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -56,17 +56,168 @@ pub struct Score {
     pub reasons: Vec<Reason>,
 }
 
-pub fn score(_m: &Measured) -> Score {
-    Score::default()
+/// أقل علامة لإشي فيه مشكلة مؤكدة
+const BROKEN: u8 = 10;
+
+/// خط مستقيم بين نقطتين، وبيوقف عند 100 وعند 10
+fn line(v: f64, (low, low_points): (f64, f64), full: f64) -> u8 {
+    let slope = (100.0 - low_points) / (full - low);
+    (low_points + (v - low) * slope).clamp(BROKEN as f64, 100.0).round() as u8
+}
+
+fn class(v: f64, medium: f64, strong: f64) -> Option<Class> {
+    Some(if v >= strong {
+        Class::Strong
+    } else if v >= medium {
+        Class::Medium
+    } else {
+        Class::Weak
+    })
+}
+
+pub fn score(m: &Measured) -> Score {
+    match m {
+        Measured::Battery(b) => battery(b),
+        Measured::Disk(d) => disk(d),
+        Measured::Ram(r) => ram(r),
+        Measured::Cpu(c) => cpu(c),
+        Measured::Gpu(g) => gpu(g),
+    }
+}
+
+fn battery(b: &BatteryRun) -> Score {
+    let mut reasons = vec![b.health_pct.map_or(Reason::CapacityUnknown, Reason::Capacity)];
+    let mut cap = 100.0;
+    if b.secs > 0.0 {
+        reasons.push(Reason::Discharged { secs: b.secs, used_pct: b.used_pct, avg_w: b.avg_w });
+    } else {
+        reasons.push(Reason::NotDischarged);
+    }
+    if b.biggest_drop >= 3.0 {
+        cap = 40.0;
+        reasons.push(Reason::SuddenDrop(b.biggest_drop));
+    }
+    Score { points: b.health_pct.map(|h| h.clamp(0.0, cap).round() as u8), class: None, reasons }
+}
+
+fn disk(d: &DiskRun) -> Score {
+    let mut reasons = vec![];
+    let mut cap = 100;
+    let mut limit = |points: u8, r: Reason| {
+        cap = cap.min(points);
+        reasons.push(r);
+    };
+    let mut life = None;
+    match &d.health {
+        Health::Ready(h) => {
+            life = Some(h.life_left_pct.unwrap_or(100));
+            limit(100, h.life_left_pct.map_or(Reason::LifeUnknown, Reason::LifeLeft));
+            for w in &h.warnings {
+                // قطاعات تبدّلت: الهارد صلّح حاله، بس بلّش يتعب
+                limit(if matches!(w, Warning::Reallocated(_)) { 60 } else { 30 }, Reason::DriveWarning(w.clone()));
+            }
+            if let Some(n) = h.media_errors.filter(|n| *n > 0) {
+                limit(60, Reason::MediaErrors(n));
+            }
+        }
+        other => limit(100, Reason::HealthUnread(other.clone())),
+    }
+    if let Some(s) = &d.scan {
+        if s.errors > 0 {
+            limit(30, Reason::ScanErrors(s.errors));
+            // مكان ما انقرأ بيكفي للحكم حتى بدون سجل الصحة
+            life = life.or(Some(100));
+        } else {
+            limit(100, Reason::ScanClean(s.read_bytes));
+        }
+        if s.slow > 0 {
+            limit(100, Reason::ScanSlow(s.slow));
+        }
+    }
+    let normal = match d.kind {
+        DiskKind::Nvme => Some(1500.0),
+        DiskKind::Sata => Some(400.0),
+        DiskKind::Hdd => Some(80.0),
+        DiskKind::Other => None,
+    };
+    if let Some(mbps) = d.read_mbps {
+        match normal.filter(|n| mbps < n / 2.0) {
+            Some(normal) => limit(70, Reason::ReadSlow { mbps, normal }),
+            None => limit(100, Reason::ReadSpeed(mbps)),
+        }
+    }
+    let class = match (d.kind, d.read_mbps) {
+        (DiskKind::Hdd, _) => Some(Class::Weak),
+        (_, v) => v.and_then(|v| class(v, 200.0, 1500.0)),
+    };
+    Score { points: life.map(|l| l.min(cap)), class, reasons }
+}
+
+fn ram(r: &RamRun) -> Score {
+    if r.tested == 0 {
+        return Score::default();
+    }
+    let mut reasons = vec![Reason::MemoryTested { tested: r.tested, total: r.total, passes: r.passes }];
+    if r.errors > 0 {
+        reasons.push(Reason::MemoryErrors(r.errors));
+    }
+    let points = Some(if r.errors > 0 { BROKEN } else { 100 });
+    Score { points, class: class(r.total as f64 / (1u64 << 30) as f64, 8.0, 16.0), reasons }
+}
+
+/// على البطارية أجهزة كثيرة بتخفّف لحالها، فالنتيجة الواطية مش حكم على القطعة
+fn unless_on_battery(points: Option<u8>, on_battery: bool, reasons: &mut Vec<Reason>) -> Option<u8> {
+    if on_battery && points.is_some_and(|p| p < 100) {
+        reasons.push(Reason::RepeatOnCharger);
+        return None;
+    }
+    points
+}
+
+fn cpu(c: &CpuRun) -> Score {
+    // بيبلّش سريع وبيهدّي، وهاد طبيعي. المصنع بيوعد بالسرعة الأساسية بس
+    let (points, reason) = match (c.vs_base, c.vs_peak) {
+        (Some(v), _) if v >= 0.9 => (Some(100), Some(Reason::Sustained(v))),
+        (Some(v), _) => (Some(line(v, (0.5, 40.0), 0.9)), Some(Reason::SustainedLow(v))),
+        (None, Some(v)) if v >= 0.6 => (Some(100), Some(Reason::Steady(v))),
+        (None, Some(v)) => (Some(line(v, (0.3, 40.0), 0.6)), Some(Reason::SteadyLow(v))),
+        (None, None) => (None, None),
+    };
+    let mut reasons: Vec<Reason> = reason.into_iter().collect();
+    let points = if c.errors > 0 {
+        reasons.push(Reason::WrongAnswers(c.errors));
+        Some(BROKEN)
+    } else {
+        unless_on_battery(points, c.on_battery, &mut reasons)
+    };
+    Score { points, class: class(c.points as f64, 300.0, 700.0), reasons }
+}
+
+fn gpu(g: &GpuRun) -> Score {
+    let mut reasons = vec![];
+    let points = if g.lost || g.errors > 0 {
+        reasons.push(if g.lost { Reason::DriverLost } else { Reason::WrongAnswers(g.errors) });
+        Some(BROKEN)
+    } else {
+        let points = g.vs_peak.map(|v| line(v, (0.4, 40.0), 0.8));
+        reasons.extend(g.vs_peak.map(|v| if v >= 0.8 { Reason::Steady(v) } else { Reason::SteadyLow(v) }));
+        unless_on_battery(points, g.on_battery, &mut reasons)
+    };
+    Score { points, class: class(g.gflops, 1000.0, 2500.0), reasons }
 }
 
 /// معدل عادي للي أخدوا علامة بس
-pub fn average(_all: &[Score]) -> Option<u8> {
-    None
+pub fn average(all: &[Score]) -> Option<u8> {
+    let points: Vec<f64> = all.iter().filter_map(|s| s.points).map(f64::from).collect();
+    (!points.is_empty()).then(|| (points.iter().sum::<f64>() / points.len() as f64).round() as u8)
 }
 
-pub fn word(_points: u8) -> Word {
-    Word::Good
+pub fn word(points: u8) -> Word {
+    match points {
+        80.. => Word::Good,
+        60.. => Word::Watch,
+        _ => Word::Bad,
+    }
 }
 
 #[cfg(test)]
