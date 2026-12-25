@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 console_error_panic_hook = "0.1.7"
 gloo-timers = { version = "0.4.1", features = ["futures"] }
 leptos = { version = "0.8.23", features = ["csr"] }
+oncore-device = { path = "../crates/oncore-device" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde-wasm-bindgen = "0.6.5"
 wasm-bindgen = "=0.2.131"

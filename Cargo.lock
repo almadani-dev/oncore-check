@@ -2711,10 +2711,13 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 name = "oncore-check"
 version = "0.1.0"
 dependencies = [
- "kamwatt-core",
+ "chrono",
+ "oncore-device",
+ "oncore-windows",
  "serde_json",
  "tauri",
  "tauri-build",
+ "windows",
  "windows-sys 0.101.0",
 ]
 

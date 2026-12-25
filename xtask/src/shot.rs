@@ -105,34 +105,48 @@ pub fn run(dir: &Path) -> Res {
             .ok()
             .filter(|v| v == true)
     })?;
+    // عشان يبيّن رسم آخر دقيقة
+    sleep(Duration::from_secs(10));
     fs::create_dir_all(dir)?;
-    for theme in ["dark", "light"] {
-        p.send(
-            "Emulation.setEmulatedMedia",
-            json!({"features": [{"name": "prefers-color-scheme", "value": theme}]}),
-        )?;
-        for (w, h) in [(1165, 860), (440, 860)] {
+    let demo = p.eval("!!document.querySelector('.demo')")? == true;
+    let mut count = 0;
+    // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
+    let pages: &[&str] = if demo { &["home", "cpu"] } else { &["real"] };
+    for page in pages {
+        if *page == "cpu" {
+            p.eval("document.getElementById('card-Cpu').click()")?;
+        }
+        for theme in if demo { &["dark", "light"][..] } else { &["dark"] } {
             p.send(
-                "Emulation.setDeviceMetricsOverride",
-                json!({"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false}),
+                "Emulation.setEmulatedMedia",
+                json!({"features": [{"name": "prefers-color-scheme", "value": theme}]}),
             )?;
-            sleep(Duration::from_millis(700));
-            if p.eval(
-                "document.documentElement.scrollWidth > document.documentElement.clientWidth",
-            )? == true
-            {
-                p.errors.push(format!("{theme} {w}: في سحب بالعرض"));
+            for w in if demo { &[1165, 440][..] } else { &[1165] } {
+                let size = |p: &mut Page, h: i64| {
+                    let metrics = json!({"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false});
+                    p.send("Emulation.setDeviceMetricsOverride", metrics)?;
+                    sleep(Duration::from_millis(700));
+                    Res::Ok(())
+                };
+                size(&mut p, 860)?;
+                if p.eval("document.documentElement.scrollWidth > document.documentElement.clientWidth")? == true {
+                    p.errors.push(format!("{page} {theme} {w}: في سحب بالعرض"));
+                }
+                // الصفحة كلها بصورة وحدة
+                let full = p.eval("document.documentElement.scrollHeight")?.as_i64().unwrap_or(860);
+                size(&mut p, full.clamp(860, 4000))?;
+                let png = p.send("Page.captureScreenshot", json!({"format": "png"}))?;
+                fs::write(
+                    dir.join(format!("{page}-{theme}-{w}.png")),
+                    BASE64_STANDARD.decode(png["data"].as_str().ok_or("png")?)?,
+                )?;
+                count += 1;
             }
-            let png = p.send("Page.captureScreenshot", json!({"format": "png"}))?;
-            fs::write(
-                dir.join(format!("{theme}-{w}.png")),
-                BASE64_STANDARD.decode(png["data"].as_str().ok_or("png")?)?,
-            )?;
         }
     }
     if !p.errors.is_empty() {
         return Err(p.errors.join("\n").into());
     }
-    println!("OK: 4 صور بـ {}، بدون أخطاء", dir.display());
+    println!("OK: {count} صور بـ {}، بدون أخطاء", dir.display());
     Ok(())
 }

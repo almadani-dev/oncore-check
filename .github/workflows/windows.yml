@@ -51,8 +51,13 @@ jobs:
         run: |
           # الـ runner مدير، وWebView2 بيتجاهل متغيرات البيئة للبرامج اللي بصلاحية مدير. سياسة HKLM بس بتنقرأ
           MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v oncore-check.exe /t REG_SZ /d '--remote-debugging-port=9333' /f
-          ./target/release/oncore-check.exe & app=$!
-          ok=0; cargo xtask shot out > out/shots.txt 2>&1 || ok=1
+          ok=0
+          # أول مرة على الـ runner نفسه، وثاني مرة على البيانات التجريبية
+          for args in '' '--demo fixtures/hp-victus.json'; do
+            ./target/release/oncore-check.exe $args & app=$!
+            cargo xtask shot out >> out/shots.txt 2>&1 || { ok=1; break; }
+            kill $app; wait $app 2>/dev/null || true; sleep 4
+          done
           if [ $ok = 1 ]; then
             { echo "--- تشخيص"; kill -0 $app 2>&1 && echo "البرنامج شغال" || echo "البرنامج سكّر"
               powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' or Name='oncore-check.exe'\" | ForEach-Object { \$_.CommandLine }" | cut -c1-300 | head -5

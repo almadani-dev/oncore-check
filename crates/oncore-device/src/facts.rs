@@ -1,5 +1,5 @@
 //! أرقام محسوبة من القراءات.
-use crate::model::{Battery, Monitor, Ram};
+use crate::model::{Battery, Monitor, Ram, System};
 
 /// بيشيل الفراغات، والكلام اللي بتحطه المصانع بدل الاسم الحقيقي
 pub fn clean(s: &str) -> Option<String> {
@@ -75,10 +75,51 @@ impl Monitor {
     }
 }
 
+/// ‏"12th Gen Intel(R) Core(TM) i7-12700H" ← ‏"Core i7-12700H"
+pub fn short_cpu(name: &str) -> String {
+    name.into()
+}
+
+impl System {
+    /// الاسم اللي بيعرفه الناس، ومعه الشركة
+    pub fn title(&self) -> Option<String> {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{Mode, Module};
+
+    #[test]
+    fn processor_names_are_short() {
+        for (long, short) in [
+            ("12th Gen Intel(R) Core(TM) i7-12700H", "Core i7-12700H"),
+            ("Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz", "Core i5-8250U"),
+            ("AMD Ryzen 7 5800H with Radeon Graphics", "Ryzen 7 5800H"),
+            ("Intel(R) Core(TM) Ultra 7 155H", "Core Ultra 7 155H"),
+            ("AMD Ryzen 5 3600 6-Core Processor", "Ryzen 5 3600"),
+            ("Snapdragon X Elite", "Snapdragon X Elite"),
+        ] {
+            assert_eq!(short_cpu(long), short);
+        }
+    }
+
+    #[test]
+    fn computer_title() {
+        let t = |maker: &str, model: &str, family: &str| {
+            let some = |s: &str| (!s.is_empty()).then(|| s.to_string());
+            System { manufacturer: some(maker), model: some(model), system_family: some(family), ..Default::default() }.title()
+        };
+        assert_eq!(t("HP", "Victus by HP Gaming Laptop 15-fa0xxx", "103C_5335M7 HP Victus").as_deref(), Some("Victus by HP Gaming Laptop 15-fa0xxx"));
+        assert_eq!(t("Dell Inc.", "Latitude 5420", "Latitude").as_deref(), Some("Dell Latitude 5420"));
+        // لينوفو بتحط رقم المصنع مكان الاسم
+        assert_eq!(t("LENOVO", "82JU", "Legion 5 15ACH6H").as_deref(), Some("Lenovo Legion 5 15ACH6H (82JU)"));
+        assert_eq!(t("LENOVO", "82JU", "").as_deref(), Some("Lenovo 82JU"));
+        assert_eq!(t("", "", ""), None);
+        assert_eq!(t("ASUSTeK COMPUTER INC.", "", "").as_deref(), Some("ASUS"));
+    }
 
     fn battery(full: u64, design: u64) -> Battery {
         Battery { full_mwh: Some(full), design_mwh: Some(design), ..Default::default() }

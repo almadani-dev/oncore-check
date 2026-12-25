@@ -1,10 +1,22 @@
 //! واجهة «فاحص»: Rust بينترجم لـ WebAssembly، وبيحكي مع البرنامج عن طريق أوامر Tauri.
+mod cards;
+mod icons;
+mod part;
+mod plot;
 mod text;
 
+use cards::{Card, Tone, Track};
 use gloo_timers::future::TimeoutFuture;
+use icons::Icon;
 use leptos::prelude::*;
-use serde::Deserialize;
-use text::T;
+use leptos::task::spawn_local;
+use oncore_device::locks::{verdict, Check, Finding};
+use oncore_device::model::{Live, Section, Snapshot};
+use part::{PartPage, Status};
+use plot::{Spark, POINTS};
+use serde::de::DeserializeOwned;
+use std::collections::VecDeque;
+use text::{fill, ltr, T};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -13,98 +25,256 @@ extern "C" {
     async fn invoke(cmd: &str) -> Result<JsValue, JsValue>;
 }
 
-#[derive(Clone, Deserialize)]
-struct Live {
-    version: String,
-    sample: Sample,
-}
-
-#[derive(Clone, Default, Deserialize)]
-#[serde(default)]
-struct Sample {
-    cpu_util: Option<f64>,
-    battery_pct: Option<f64>,
-    gpu_vendor: Option<String>,
-    online: Option<bool>,
-}
-
-async fn read_live() -> Result<Live, String> {
-    let v = invoke("live").await.map_err(|e| format!("{e:?}"))?;
+pub async fn call_for<R: DeserializeOwned>(cmd: &str) -> Result<R, String> {
+    let v = invoke(cmd).await.map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
     serde_wasm_bindgen::from_value(v).map_err(|e| e.to_string())
 }
 
-#[component]
-fn Percent(value: Option<f64>, missing: &'static str) -> impl IntoView {
-    match value {
-        Some(v) => view! { <bdi dir="ltr" class="n">{format!("{v:.0}%")}</bdi> }.into_any(),
-        None => missing.into_any(),
-    }
+/// أمر بدون جواب: النتيجة بتطلع بالقراءة الجاية
+pub fn call(cmd: &'static str) {
+    spawn_local(async move {
+        let _ = invoke(cmd).await;
+    });
 }
 
-#[component]
-fn Readings(live: Live) -> impl IntoView {
-    let s = live.sample;
-    let power = if s.online.unwrap_or(true) {
-        T.plugged
-    } else {
-        T.unplugged
-    };
-    view! {
-        <dl class="kv">
-            <dt>{T.cpu_use}</dt><dd><Percent value=s.cpu_util missing=T.unread/></dd>
-            <dt>{T.battery}</dt><dd><Percent value=s.battery_pct missing=T.none/></dd>
-            <dt>{T.gpu}</dt><dd>{s.gpu_vendor.unwrap_or_else(|| T.none.into())}</dd>
-            <dt>{T.power}</dt><dd>{power}</dd>
-            <dt>{T.version}</dt><dd><bdi dir="ltr" class="n">{live.version}</bdi></dd>
-        </dl>
-    }
+#[derive(Clone, Copy)]
+pub struct App {
+    pub snap: RwSignal<Snapshot>,
+    pub now: RwSignal<Option<Live>>,
+    history: RwSignal<VecDeque<Option<Live>>>,
+    open: RwSignal<Option<Card>>,
+    scroll: RwSignal<f64>,
 }
 
-#[component]
-fn App() -> impl IntoView {
-    let live = RwSignal::new(None::<Result<Live, String>>);
-    leptos::task::spawn_local(async move {
-        loop {
-            // النافذة مخفية: ما بنقرأ ولا بنرسم
-            if !document().hidden() {
-                live.set(Some(read_live().await));
-                // بيستنّاها فحص الصور (cargo xtask shot)
-                let _ = document()
-                    .body()
-                    .map(|b| b.set_attribute("data-ready", "1"));
-            }
-            TimeoutFuture::new(1000).await;
+impl App {
+    fn new() -> Self {
+        Self {
+            snap: RwSignal::new(Snapshot::default()),
+            now: RwSignal::new(None),
+            history: RwSignal::new(VecDeque::new()),
+            open: RwSignal::new(None),
+            scroll: RwSignal::new(0.0),
         }
+    }
+
+    pub fn points(self, card: Card, t: Track) -> Signal<Vec<Option<f64>>> {
+        Signal::derive(move || {
+            self.snap.with(|s| {
+                self.history.with(|h| h.iter().map(|l| (t.get)(l.as_ref()?, s, card.index())).collect())
+            })
+        })
+    }
+
+    fn show(self, card: Card) {
+        self.scroll.set(window().scroll_y().unwrap_or(0.0));
+        self.open.set(Some(card));
+        request_animation_frame(|| {
+            window().scroll_to_with_x_and_y(0.0, 0.0);
+            focus("back");
+        });
+    }
+
+    /// بنرجع لنفس المكان ونفس البطاقة
+    pub fn close(self) {
+        let Some(card) = self.open.get_untracked() else { return };
+        self.open.set(None);
+        let y = self.scroll.get_untracked();
+        request_animation_frame(move || {
+            window().scroll_to_with_x_and_y(0.0, y);
+            focus(&card.id());
+        });
+    }
+
+    fn push(self, live: Option<Live>) {
+        self.history.update(|h| {
+            h.push_back(live);
+            while h.len() > POINTS {
+                h.pop_front();
+            }
+        });
+    }
+}
+
+fn focus(id: &str) {
+    if let Some(e) = document().get_element_by_id(id).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
+        let _ = e.focus();
+    }
+}
+
+/// المواصفات: بسرعة لحد ما كل قسم يخلص، وبعدها بس لما يتغيّر إشي
+async fn follow_snapshot(app: App) {
+    let mut seen = None;
+    loop {
+        let rev = app.now.with_untracked(|l| l.as_ref().map(|l| l.rev));
+        let settled = app.snap.with_untracked(Snapshot::settled);
+        if !settled || rev != seen {
+            if let Ok(s) = call_for::<Snapshot>("snapshot").await {
+                seen = rev;
+                if app.snap.with_untracked(|old| *old != s) {
+                    app.snap.set(s);
+                }
+            }
+        }
+        TimeoutFuture::new(if settled { 1000 } else { 250 }).await;
+    }
+}
+
+async fn follow_live(app: App) {
+    let mut was_hidden = false;
+    loop {
+        // النافذة مخفية: ما بنقرأ ولا بنرسم، والفجوة بتبيّن بالرسم
+        if document().hidden() {
+            was_hidden = true;
+        } else {
+            if std::mem::take(&mut was_hidden) {
+                app.push(None);
+            }
+            let live = call_for::<Live>("live").await.ok();
+            app.push(live.clone());
+            app.now.set(live);
+            // بيستنّاها فحص الصور (cargo xtask shot)
+            if app.snap.with_untracked(Snapshot::settled) {
+                let _ = document().body().map(|b| b.set_attribute("data-ready", "1"));
+            }
+        }
+        TimeoutFuture::new(1000).await;
+    }
+}
+
+#[component]
+fn PartCard(card: Card, app: App) -> impl IntoView {
+    let face = Memo::new(move |_| app.snap.with(|s| app.now.with(|l| card.face(s, l.as_ref()))));
+    let spark = card.tracks().first().map(|t| view! { <Spark points=app.points(card, *t) unit=t.unit/> });
+    view! {
+        <button class=format!("card part-card {}", card.color()) id=card.id() on:click=move |_| app.show(card)>
+            <span class="title n"><Icon path=Signal::derive(move || face.get().icon)/>{move || face.get().title}</span>
+            <strong class="n">{move || face.get().value}</strong>
+            {spark}
+            <span class="lines n">
+                {move || face.get().lines.into_iter().map(|l| view! { <span>{l}</span> }).collect_view()}
+            </span>
+            {move || face.get().status.map(|(tone, text)| view! { <Status tone text/> })}
+        </button>
+    }
+}
+
+fn finding(f: &Finding) -> (Tone, String) {
+    match f {
+        Finding::Domain => (Tone::Bad, T.lock_domain.into()),
+        Finding::Entra => (Tone::Bad, T.lock_entra.into()),
+        Finding::Mdm => (Tone::Bad, T.lock_mdm.into()),
+        Finding::Autopilot(tenant) => (Tone::Bad, fill(T.lock_autopilot, &[tenant])),
+        Finding::Encrypted => (Tone::Warn, T.lock_encrypted.into()),
+        Finding::EncryptionUnclear(n) => (Tone::Warn, fill(T.lock_unclear, &[&n.to_string()])),
+        Finding::NotActivated => (Tone::Warn, T.lock_activation.into()),
+        Finding::Unread(Check::Company) => (Tone::Quiet, T.lock_unread_company.into()),
+        Finding::Unread(Check::BitLocker) => (Tone::Quiet, T.lock_unread_bitlocker.into()),
+        Finding::Unread(Check::Activation) => (Tone::Quiet, T.lock_unread_activation.into()),
+    }
+}
+
+#[component]
+fn LockStrip(app: App) -> impl IntoView {
+    let list = Memo::new(move |_| {
+        app.snap.with(|s| match &s.locks {
+            Section::Reading => vec![(Tone::Quiet, T.locks_reading.to_string())],
+            Section::Failed(_) => vec![(Tone::Quiet, T.locks_failed.to_string())],
+            Section::Ready(l) => match verdict(l)[..] {
+                [] => vec![(Tone::Good, T.locks_none.to_string())],
+                ref all => all.iter().map(finding).collect(),
+            },
+        })
     });
     view! {
-        <div class="app">
-            <aside class="side">
-                <div class="brand">
-                    <img src="logo.svg" alt="" width="44" height="44"/>
-                    <div><b>{T.app}</b><span dir="ltr">{T.tag}</span></div>
-                </div>
-                <div class="by">
-                    <img class="on-dark" src="brand/oncore-dark.png" alt="OnCore+" width="480" height="188"/>
-                    <img class="on-light" src="brand/oncore-light.png" alt="OnCore+" width="480" height="189"/>
-                </div>
-            </aside>
-            <main class="page">
-                <h1>{T.setup_title}</h1>
-                <div class="note"><p>{T.setup_text}</p></div>
-                <section class="card">
-                    <h2>{T.live}</h2>
-                    {move || live.get().map(|r| match r {
-                        Ok(l) => view! { <Readings live=l/> }.into_any(),
-                        Err(e) => view! { <p class="bad" role="alert">{T.failed}": "{e}</p> }.into_any(),
-                    })}
-                </section>
-            </main>
-        </div>
+        <ul class="card locks" role="status">
+            {move || list.get().into_iter().map(|(tone, text)| {
+                let icon = match tone {
+                    Tone::Good => icons::SHIELD_OK,
+                    Tone::Quiet => icons::INFO,
+                    _ => icons::LOCK,
+                };
+                view! { <li class=tone.class()><Icon path=icon/><span>{text}</span></li> }
+            }).collect_view()}
+        </ul>
+    }
+}
+
+#[component]
+fn Home(app: App) -> impl IntoView {
+    let machine = move || {
+        app.snap.with(|s| match &s.machine {
+            Section::Ready(m) => {
+                let w = &m.windows;
+                let parts = [w.caption.as_deref().map(|c| c.replace("Microsoft ", "")), w.display_version.clone()];
+                (m.system.title().map_or_else(|| T.unknown.into(), ltr), ltr(parts.into_iter().flatten().collect::<Vec<_>>().join(" ")))
+            }
+            Section::Reading => (T.reading.to_string(), String::new()),
+            Section::Failed(_) => (T.failed.to_string(), String::new()),
+        })
+    };
+    view! {
+        <header class="head">
+            <div>
+                <h1>{move || machine().0}</h1>
+                <p class="soft n">{move || machine().1}</p>
+            </div>
+        </header>
+        <LockStrip app/>
+        <nav class="grid" aria-label=T.parts>
+            <For each=move || app.snap.with(cards::list) key=|c| *c let:card>
+                <PartCard card app/>
+            </For>
+        </nav>
+    }
+}
+
+#[component]
+fn Root() -> impl IntoView {
+    let app = App::new();
+    spawn_local(follow_snapshot(app));
+    spawn_local(follow_live(app));
+    window_event_listener(leptos::ev::keydown, move |e| {
+        if e.key() == "Escape" {
+            app.close();
+        }
+    });
+    // زر الرجوع بالماوس
+    window_event_listener(leptos::ev::mouseup, move |e| {
+        if e.button() == 3 {
+            e.prevent_default();
+            app.close();
+        }
+    });
+    // الشاشة اللي انفصلت بتسكّر صفحتها
+    Effect::new(move |_| {
+        if let Some(card) = app.open.get() {
+            if !app.snap.with(|s| cards::list(s).contains(&card)) {
+                app.close();
+            }
+        }
+    });
+    let demo = Memo::new(move |_| app.snap.with(|s| s.demo));
+    view! {
+        <header class="top">
+            <div class="brand">
+                <img src="logo.svg" alt="" width="42" height="42"/>
+                <div><b>{T.app}</b><span dir="ltr">{T.tag}</span></div>
+            </div>
+            <img class="by on-dark" src="brand/oncore-dark.png" alt="OnCore+" width="480" height="188"/>
+            <img class="by on-light" src="brand/oncore-light.png" alt="OnCore+" width="480" height="189"/>
+        </header>
+        <Show when=move || demo.get()><p class="demo">{T.demo}</p></Show>
+        <main>
+            {move || match app.open.get() {
+                Some(card) => view! { <PartPage card app/> }.into_any(),
+                None => view! { <Home app/> }.into_any(),
+            }}
+        </main>
     }
 }
 
 #[wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
-    mount_to_body(App);
+    mount_to_body(Root);
 }
