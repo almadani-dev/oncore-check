@@ -2,43 +2,76 @@
 use crate::model::{Battery, Monitor, Ram};
 
 /// بيشيل الفراغات، والكلام اللي بتحطه المصانع بدل الاسم الحقيقي
-pub fn clean(_s: &str) -> Option<String> {
-    None
+pub fn clean(s: &str) -> Option<String> {
+    const JUNK: [&str; 12] = [
+        "to be filled by o.e.m.",
+        "to be filled by oem",
+        "default string",
+        "system product name",
+        "system manufacturer",
+        "system serial number",
+        "not applicable",
+        "not specified",
+        "unknown",
+        "none",
+        "n/a",
+        "0",
+    ];
+    let s = s.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+    (!s.is_empty() && !JUNK.contains(&s.to_ascii_lowercase().as_str())).then(|| s.into())
 }
 
 impl Battery {
     /// السعة الحالية من الأصلية. البطارية الجديدة ممكن تكون فوق الأصلية، فأعلى إشي 100
     pub fn health_pct(&self) -> Option<f64> {
-        None
+        let (full, design) = (self.full_mwh?, self.design_mwh.filter(|d| *d > 0)?);
+        Some((full as f64 / design as f64 * 100.0).min(100.0))
     }
 }
 
 impl Ram {
     pub fn total_bytes(&self) -> u64 {
-        0
+        self.modules.iter().filter_map(|m| m.capacity).sum()
     }
 
     pub fn empty_slots(&self) -> Option<u32> {
-        None
+        Some(self.slots?.saturating_sub(self.modules.len() as u32))
     }
 
+    /// جدول SMBIOS 7.18.2
     pub fn kind(&self) -> Option<&'static str> {
-        None
+        Some(match self.modules.first()?.smbios_memory_type? {
+            24 => "DDR3",
+            26 => "DDR4",
+            27 => "LPDDR",
+            28 => "LPDDR2",
+            29 => "LPDDR3",
+            30 => "LPDDR4",
+            34 => "DDR5",
+            35 => "LPDDR5",
+            _ => return None,
+        })
     }
 }
 
 impl Monitor {
     pub fn inches(&self) -> Option<f64> {
-        None
+        let (w, h) = (self.width_cm.filter(|w| *w > 0)?, self.height_cm.filter(|h| *h > 0)?);
+        Some((w as f64).hypot(h as f64) / 2.54)
     }
 
+    /// شاشة اللابتوب نفسه: LVDS، ‏DisplayPort داخلي، UDI داخلي، أو INTERNAL
     pub fn internal(&self) -> bool {
-        false
+        matches!(self.connection, Some(6 | 11 | 13 | 0x8000_0000))
     }
 
     /// شغالة على دقة أو تردد أقل من قدرتها
     pub fn below_best(&self) -> bool {
-        false
+        let (Some(now), Some(best)) = (self.current, self.best) else { return false };
+        // الشاشة الملفوفة بالطول نفس الدقة
+        now.width.max(now.height) < best.width.max(best.height)
+            || now.width.min(now.height) < best.width.min(best.height)
+            || now.hz + 1.0 < best.hz
     }
 }
 

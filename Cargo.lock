@@ -2718,6 +2718,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oncore-device"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "oncore-ui"
 version = "0.1.0"
 dependencies = [

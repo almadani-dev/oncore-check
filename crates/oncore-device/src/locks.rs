@@ -22,13 +22,42 @@ pub enum Finding {
 }
 
 /// كل ويندوز عليه تسجيلات داخلية (Deploy/Cloud/Local Authority) مش إدارة شركة
-pub fn real_enrollment(_provider: &str, _upn: &str, _state: u32) -> bool {
-    false
+pub fn real_enrollment(provider: &str, upn: &str, state: u32) -> bool {
+    let name = provider.trim().replace('_', " ").to_ascii_lowercase();
+    !name.is_empty()
+        && !["deploy authority", "cloud authority", "local authority"].contains(&name.as_str())
+        && (state == 1 || !upn.trim().is_empty())
 }
 
 /// قائمة فاضية يعني «ما لقينا قفل»
-pub fn verdict(_l: &Locks) -> Vec<Finding> {
-    vec![]
+pub fn verdict(l: &Locks) -> Vec<Finding> {
+    use Finding::*;
+    let mut out = vec![];
+    if l.domain_joined == Some(true) || l.enterprise_joined == Some(true) {
+        out.push(Domain);
+    }
+    if l.azure_ad_joined == Some(true) {
+        out.push(Entra);
+    }
+    if l.mdm_enrolled == Some(true) {
+        out.push(Mdm);
+    }
+    out.extend(l.autopilot_tenant.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(|t| Autopilot(t.into())));
+    if l.domain_joined.is_none() || l.azure_ad_joined.is_none() || l.mdm_enrolled.is_none() {
+        out.push(Unread(Check::Company));
+    }
+    out.extend(match l.bitlocker_c {
+        Some(1) => Some(Encrypted),
+        Some(2) => None,
+        Some(n) => Some(EncryptionUnclear(n)),
+        None => Some(Unread(Check::BitLocker)),
+    });
+    out.extend(match l.windows_license_status {
+        Some(1) => None,
+        Some(_) => Some(NotActivated),
+        None => Some(Unread(Check::Activation)),
+    });
+    out
 }
 
 #[cfg(test)]

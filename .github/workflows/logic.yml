@@ -32,7 +32,7 @@ jobs:
       - run: mkdir -p out target/ui && touch target/ui/index.html && rustup component add clippy && rustup target add wasm32-unknown-unknown x86_64-pc-windows-gnu
       - name: test
         id: test
-        run: set -o pipefail; cargo test -p oncore-device 2>&1 | tee out/test.txt
+        run: set -o pipefail; cargo test --no-fail-fast -p oncore-device 2>&1 | tee out/test.txt
       - name: windows
         id: windows
         if: always()

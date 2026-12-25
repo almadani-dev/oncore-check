@@ -38,13 +38,62 @@ pub enum Health {
 }
 
 /// صفحة السجل 02h: ‏512 بايت
-pub fn from_nvme(_log: &[u8]) -> Option<DiskHealth> {
-    None
+pub fn from_nvme(log: &[u8]) -> Option<DiskHealth> {
+    let b = log.get(..512).filter(|b| b.iter().any(|x| *x != 0))?;
+    // العدادات 128 بت، وأي رقم حقيقي بيوسع بـ 64
+    let count = |at: usize| u64::try_from(u128::from_le_bytes(b[at..at + 16].try_into().unwrap())).ok();
+    let kelvin = u16::from_le_bytes([b[1], b[2]]) as i32;
+    use Warning::*;
+    Some(DiskHealth {
+        life_left_pct: Some(100u8.saturating_sub(b[5])),
+        power_on_hours: count(128),
+        // الوحدة ألف قطاع
+        written_bytes: count(48).and_then(|n| n.checked_mul(512_000)),
+        temp_c: (kelvin > 0).then_some(kelvin - 273),
+        media_errors: count(160),
+        warnings: [Spare, Temperature, Reliability, ReadOnly, Backup]
+            .into_iter()
+            .enumerate()
+            .filter(|(bit, _)| b[0] >> bit & 1 == 1)
+            .map(|(_, w)| w)
+            .collect(),
+    })
 }
 
 /// قطاع قيم SMART وقطاع الحدود: كل واحد 512 بايت
-pub fn from_ata(_data: &[u8], _thresholds: &[u8]) -> Option<DiskHealth> {
-    None
+/// العمر الباقي ما بينحسب: كل شركة بتكتبه برقم مختلف
+pub fn from_ata(data: &[u8], thresholds: &[u8]) -> Option<DiskHealth> {
+    let list = |b: &'_ [u8]| -> Option<Vec<[u8; 12]>> {
+        Some(b.get(2..362)?.chunks_exact(12).map(|c| c.try_into().unwrap()).filter(|c: &[u8; 12]| c[0] != 0).collect())
+    };
+    let (values, limits) = (list(data)?, list(thresholds).unwrap_or_default());
+    if values.is_empty() {
+        return None;
+    }
+    let raw = |id: u8, bytes: usize| {
+        let a = values.iter().find(|a| a[0] == id)?;
+        let mut n = [0u8; 8];
+        n[..bytes].copy_from_slice(&a[5..5 + bytes]);
+        Some(u64::from_le_bytes(n))
+    };
+    let failing = values.iter().any(|a| {
+        let limit = limits.iter().find(|l| l[0] == a[0]).map_or(0, |l| l[1]);
+        a[1] & 1 == 1 && limit > 0 && a[3] <= limit
+    });
+    let mut warnings = vec![];
+    if failing {
+        warnings.push(Warning::Predicted);
+    }
+    warnings.extend(raw(5, 4).filter(|n| *n > 0).map(Warning::Reallocated));
+    warnings.extend(raw(197, 4).filter(|n| *n > 0).map(Warning::Pending));
+    Some(DiskHealth {
+        life_left_pct: None,
+        power_on_hours: raw(9, 4),
+        written_bytes: None,
+        temp_c: raw(194, 1).or_else(|| raw(190, 1)).filter(|t| *t > 0).map(|t| t as i32),
+        media_errors: None,
+        warnings,
+    })
 }
 
 #[cfg(test)]

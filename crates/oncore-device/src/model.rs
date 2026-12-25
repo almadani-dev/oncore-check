@@ -131,8 +131,19 @@ mod text_number {
         v.map(|n| n.to_string()).serialize(s)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(_d: D) -> Result<Option<u64>, D::Error> {
-        Option::<String>::deserialize(_d).map(|_| None)
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Number(u64),
+        Text(String),
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+        Ok(match Option::<Raw>::deserialize(d)? {
+            Some(Raw::Number(n)) => Some(n),
+            Some(Raw::Text(t)) => t.trim().parse().ok(),
+            None => None,
+        })
     }
 }
 
@@ -232,7 +243,8 @@ pub struct Locks {
 
 impl Device {
     /// نسخة للحفظ بملف: بدون أي رقم تسلسلي
-    pub fn for_capture(self) -> Self {
+    pub fn for_capture(mut self) -> Self {
+        self.bios.has_serial |= self.bios.serial.take().is_some();
         self
     }
 }

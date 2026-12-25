@@ -13,8 +13,39 @@ pub struct Edid {
     pub native: Option<Mode>,
 }
 
-pub fn parse(_b: &[u8]) -> Option<Edid> {
-    None
+pub fn parse(b: &[u8]) -> Option<Edid> {
+    let b = b.get(..128)?;
+    if b[..8] != [0, 255, 255, 255, 255, 255, 255, 0] || b.iter().fold(0u8, |a, x| a.wrapping_add(*x)) != 0 {
+        return None;
+    }
+    let maker = u16::from_be_bytes([b[8], b[9]]);
+    let letter = |shift: u16| (b'@' + (maker >> shift & 31) as u8) as char;
+    Some(Edid {
+        maker: [letter(10), letter(5), letter(0)].iter().collect(),
+        product: u16::from_le_bytes([b[10], b[11]]),
+        name: b[54..126].chunks_exact(18).find(|d| d[..4] == [0, 0, 0, 0xfc]).and_then(|d| {
+            let text: String = d[5..].iter().take_while(|c| **c != b'\n').map(|c| *c as char).collect();
+            crate::facts::clean(&text)
+        }),
+        week: (1..=54).contains(&b[16]).then_some(b[16] as u32),
+        year: (b[17] > 0).then_some(1990 + b[17] as u32),
+        width_cm: b[21] as u32,
+        height_cm: b[22] as u32,
+        native: timing(&b[54..72]),
+    })
+}
+
+/// أول توقيت بالبطاقة هو الدقة الأصلية
+fn timing(d: &[u8]) -> Option<Mode> {
+    let clock = u16::from_le_bytes([d[0], d[1]]) as f64 * 10_000.0;
+    let size = |low: usize, high: u8| d[low] as u32 | (high as u32) << 8;
+    let (width, h_blank) = (size(2, d[4] >> 4), size(3, d[4] & 15));
+    let (height, v_blank) = (size(5, d[7] >> 4), size(6, d[7] & 15));
+    (clock > 0.0 && width > 0 && height > 0).then(|| Mode {
+        width,
+        height,
+        hz: clock / ((width + h_blank) as f64 * (height + v_blank) as f64),
+    })
 }
 
 #[cfg(test)]
