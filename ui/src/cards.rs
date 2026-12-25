@@ -125,7 +125,7 @@ impl Card {
         ];
         const BATTERY: &[Track] = &[
             Track { label: T.charge, unit: Unit::Percent, get: |l, _, _| l.battery_pct },
-            Track { label: T.power, unit: Unit::Watts, get: |l, _, _| l.discharge_w.or(l.charge_w) },
+            Track { label: T.battery_power, unit: Unit::Watts, get: |l, _, _| l.discharge_w.or(l.charge_w) },
         ];
         const GPU: &[Track] = &[
             Track { label: T.use_, unit: Unit::Percent, get: |l, s, i| gpu_live(l, s, i)?.pct },

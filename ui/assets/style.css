@@ -109,7 +109,7 @@ button:disabled{opacity:.6;cursor:default}
 .charts,.tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
 .charts:empty{display:none}
 .tables{align-items:start}
-.chart figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px}
+.chart figcaption>*{display:block}
 .chart figcaption .n,.axis{color:var(--soft);font-size:14px}
 .frame{position:relative;margin:10px 0 4px;touch-action:pan-y}
 .frame>*{pointer-events:none}
