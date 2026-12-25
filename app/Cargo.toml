@@ -9,7 +9,10 @@ description = "فاحص | OnCore Check"
 tauri-build = "2.8.1"
 
 [dependencies]
-kamwatt-core = { path = "../crates/kamwatt-core" }
+chrono = "0.4.46"
+oncore-device = { path = "../crates/oncore-device" }
+oncore-windows = { path = "../crates/oncore-windows" }
 serde_json = "1.0.157"
 tauri = { version = "2.13.1", features = ["image-png"] }
+windows = { version = "0.62.2", features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell"] }
 windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }

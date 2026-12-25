@@ -64,7 +64,7 @@ pub fn from_nvme(log: &[u8]) -> Option<DiskHealth> {
 /// العمر الباقي ما بينحسب: كل شركة بتكتبه برقم مختلف
 pub fn from_ata(data: &[u8], thresholds: &[u8]) -> Option<DiskHealth> {
     let list = |b: &'_ [u8]| -> Option<Vec<[u8; 12]>> {
-        Some(b.get(2..362)?.chunks_exact(12).map(|c| c.try_into().unwrap()).filter(|c: &[u8; 12]| c[0] != 0).collect())
+        Some(b.get(2..362)?.as_chunks().0.iter().copied().filter(|c: &[u8; 12]| c[0] != 0).collect())
     };
     let (values, limits) = (list(data)?, list(thresholds).unwrap_or_default());
     if values.is_empty() {

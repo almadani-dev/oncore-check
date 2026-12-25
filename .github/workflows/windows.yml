@@ -3,7 +3,7 @@ name: windows
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, windows-check]
     paths: ['app/**', 'crates/**', 'ui/**', 'fixtures/**', 'xtask/**', '.cargo/**', 'Cargo.*', '.github/workflows/windows.yml']
 concurrency:
   group: windows
@@ -35,7 +35,7 @@ jobs:
         run: set -o pipefail; mkdir -p out && rustup target add wasm32-unknown-unknown && cargo xtask build 2>&1 | tee out/build.txt
       - name: test
         id: test
-        run: set -o pipefail; cargo test --release --workspace --exclude oncore-ui 2>&1 | tee out/test.txt
+        run: set -o pipefail; cargo test --release --no-fail-fast --workspace --exclude oncore-ui -- --show-output 2>&1 | tee out/test.txt
       # لحال، عشان ينحفظ حتى لو خطوة بعده فشلت (بناء من الصفر بياخد أكثر من 10 دقايق)
       - uses: actions/cache/save@v4
         if: always() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'

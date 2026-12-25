@@ -2,7 +2,7 @@
 name: logic
 on:
   push:
-    branches-ignore: [main, ci-results, ci-logic]
+    branches-ignore: [main, windows-check, ci-results, ci-logic]
 concurrency:
   group: logic-${{ github.ref }}
   cancel-in-progress: true

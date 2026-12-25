@@ -23,7 +23,7 @@ pub fn parse(b: &[u8]) -> Option<Edid> {
     Some(Edid {
         maker: [letter(10), letter(5), letter(0)].iter().collect(),
         product: u16::from_le_bytes([b[10], b[11]]),
-        name: b[54..126].chunks_exact(18).find(|d| d[..4] == [0, 0, 0, 0xfc]).and_then(|d| {
+        name: b[54..126].as_chunks::<18>().0.iter().find(|d| d[..4] == [0, 0, 0, 0xfc]).and_then(|d| {
             let text: String = d[5..].iter().take_while(|c| **c != b'\n').map(|c| *c as char).collect();
             crate::facts::clean(&text)
         }),

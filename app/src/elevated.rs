@@ -1,0 +1,126 @@
+//! صحة الهارد بصلاحية مدير. الواجهة بتضل بصلاحية عادية، ونسخة ثانية من نفس الملف بتقرأ الصحة،
+//! بتبعتها بأنبوب، وبتسكّر. هالنسخة ما بتستقبل أوامر: اسم الأنبوب وأرقام الهاردات بس.
+use oncore_device::health::Health;
+use oncore_windows::disks;
+use std::collections::hash_map::RandomState;
+use std::fs::{File, OpenOptions};
+use std::hash::{BuildHasher, Hasher};
+use std::io::Read;
+use std::os::windows::{fs::OpenOptionsExt, io::FromRawHandle};
+use std::time::{Duration, Instant};
+use windows::core::{w, Owned, HSTRING};
+use windows::Win32::Foundation::{ERROR_PIPE_LISTENING, HANDLE, HWND};
+use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND};
+use windows::Win32::System::{Pipes::*, Threading::GetProcessId};
+use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+
+pub const FLAG: &str = "--read-health";
+const ANSWER_LIMIT: u64 = 1 << 20;
+/// من لحظة ما المستخدم وافق
+const CONNECT_LIMIT: Duration = Duration::from_secs(20);
+
+fn arguments(pipe: &str, indexes: &str) -> Option<(String, Vec<u32>)> {
+    let id = pipe.strip_prefix("oncore-")?;
+    let safe = id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    let list: Vec<u32> = indexes.split(',').map(|i| i.parse().ok()).collect::<Option<_>>()?;
+    (safe && list.len() <= 64).then(|| (pipe.into(), list))
+}
+
+/// جهة المدير
+pub fn serve(pipe: &str, indexes: &str) -> Option<()> {
+    let (pipe, indexes) = arguments(pipe, indexes)?;
+    let mut out = OpenOptions::new()
+        .write(true)
+        // اللي على الطرف الثاني ما بيقدر يستعمل صلاحيتنا
+        .security_qos_flags(0)
+        .open(format!(r"\\.\pipe\{pipe}"))
+        .ok()?;
+    let list: Vec<(u32, Health)> = indexes.into_iter().map(|i| (i, disks::health(i))).collect();
+    serde_json::to_writer(&mut out, &list).ok()?;
+    // بيستنّى لحد ما البرنامج يقرأ كل إشي
+    out.sync_all().ok()
+}
+
+/// جهة البرنامج. بترجع خطأ إذا المستخدم رفض
+pub fn ask(owner: isize, indexes: &[u32]) -> Result<Vec<(u32, Health)>, String> {
+    let half = || RandomState::new().build_hasher().finish();
+    let name = format!("oncore-{:016x}{:016x}", half(), half());
+    // قبل ما نشغّل المدير، ومع FIRST_PIPE_INSTANCE ما حدا بيقدر يسبقنا على الاسم
+    let pipe = unsafe {
+        CreateNamedPipeW(
+            &HSTRING::from(format!(r"\\.\pipe\{name}")),
+            PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            1,
+            0,
+            1 << 16,
+            0,
+            None,
+        )
+    };
+    if pipe.is_invalid() {
+        return Err(windows::core::Error::from_thread().to_string());
+    }
+    // من هون `File` بيسكّر الأنبوب
+    let mut file = unsafe { File::from_raw_handle(pipe.0) };
+    let list = indexes.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let helper = start(owner, &format!("{FLAG} {name} {list}"))?;
+    let deadline = Instant::now() + CONNECT_LIMIT;
+    while let Err(e) = unsafe { ConnectNamedPipe(pipe, None) } {
+        // أي جواب غير «لسا بستنّى» يعني حدا شبك
+        if e.code() != ERROR_PIPE_LISTENING.to_hresult() {
+            break;
+        }
+        if Instant::now() > deadline {
+            return Err("timeout".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut client = 0u32;
+    unsafe {
+        GetNamedPipeClientProcessId(pipe, &mut client).map_err(|e| e.to_string())?;
+        if client != GetProcessId(*helper) {
+            return Err("unexpected client".into());
+        }
+        SetNamedPipeHandleState(pipe, Some(&(PIPE_READMODE_BYTE | PIPE_WAIT)), None, None).map_err(|e| e.to_string())?;
+    }
+    let mut text = String::new();
+    (&mut file).take(ANSWER_LIMIT).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+fn start(owner: isize, arguments: &str) -> Result<Owned<HANDLE>, String> {
+    let exe = HSTRING::from(std::env::current_exe().map_err(|e| e.to_string())?.as_path());
+    let arguments = HSTRING::from(arguments);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        hwnd: HWND(owner as *mut _),
+        lpVerb: w!("runas"),
+        lpFile: windows::core::PCWSTR(exe.as_ptr()),
+        lpParameters: windows::core::PCWSTR(arguments.as_ptr()),
+        ..Default::default()
+    };
+    unsafe {
+        ShellExecuteExW(&mut info).map_err(|e| e.to_string())?;
+        Ok(Owned::new(info.hProcess))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helper_rejects_bad_arguments() {
+        let good = "oncore-0123456789abcdef0123456789abcdef";
+        assert_eq!(arguments(good, "0,2"), Some((good.into(), vec![0, 2])));
+        for pipe in ["", "oncore-", "other-0123456789abcdef0123456789abcdef", r"oncore-..\..\0123456789abcdef0123456", &good.to_uppercase()] {
+            assert_eq!(arguments(pipe, "0"), None, "{pipe}");
+        }
+        for list in ["", "a", "0,", "-1", "0;1", "4294967296"] {
+            assert_eq!(arguments(good, list), None, "{list}");
+        }
+        assert_eq!(arguments(good, &vec!["0"; 65].join(",")), None);
+    }
+}
