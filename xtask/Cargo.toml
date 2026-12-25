@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Build tools of OnCore Check: cargo xtask <ui|build|shot|check>"
+
+[dependencies]
+base64 = "0.23.1"
+serde_json = "1.0.157"
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+# نفس نسخة wasm-bindgen اللي بـ ui/Cargo.toml بالزبط
+wasm-bindgen-cli-support = "=0.2.131"

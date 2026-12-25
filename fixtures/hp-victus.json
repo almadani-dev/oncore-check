@@ -1,0 +1,251 @@
+{
+ "captured": "2026-12-25",
+ "admin": false,
+ "system": {
+  "Manufacturer": "HP",
+  "Model": "Victus by HP Gaming Laptop 15-fa0xxx",
+  "SystemFamily": "103C_5335M7 HP Victus",
+  "PCSystemType": 2,
+  "TotalPhysicalMemory": 25421504512,
+  "PartOfDomain": false
+ },
+ "bios": {
+  "version": "F.31",
+  "date": "2025-04-22",
+  "has_serial": true
+ },
+ "board": {
+  "Manufacturer": "HP",
+  "Product": "8A50"
+ },
+ "windows": {
+  "caption": "Microsoft Windows 11 Pro",
+  "build": "26300",
+  "ubr": 10251,
+  "display_version": "26H2",
+  "arch": "64-bit",
+  "installed": "2024-04-01"
+ },
+ "cpu": [
+  {
+   "Name": "12th Gen Intel(R) Core(TM) i7-12700H",
+   "Manufacturer": "GenuineIntel",
+   "NumberOfCores": 14,
+   "NumberOfLogicalProcessors": 20,
+   "MaxClockSpeed": 2300,
+   "L2CacheSize": 11776,
+   "L3CacheSize": 24576,
+   "SocketDesignation": "U3E1",
+   "VirtualizationFirmwareEnabled": false
+  }
+ ],
+ "ram": {
+  "slots": 2,
+  "max_kb": 67108864,
+  "modules": [
+   {
+    "Capacity": 8589934592,
+    "Manufacturer": "Kingston",
+    "PartNumber": "HP32D4S2S8MR-8      ",
+    "SMBIOSMemoryType": 26,
+    "FormFactor": 12,
+    "Speed": 3200,
+    "ConfiguredClockSpeed": 3200,
+    "DeviceLocator": "Bottom - Slot 1 (left)",
+    "BankLabel": "BANK 0"
+   },
+   {
+    "Capacity": 17179869184,
+    "Manufacturer": "Kingston",
+    "PartNumber": "99U5700-034.A00G    ",
+    "SMBIOSMemoryType": 26,
+    "FormFactor": 12,
+    "Speed": 3200,
+    "ConfiguredClockSpeed": 3200,
+    "DeviceLocator": "Bottom - Slot 2 (right)",
+    "BankLabel": "BANK 0"
+   }
+  ]
+ },
+ "disks": [
+  {
+   "FriendlyName": "KINGSTON SNV3S1000G",
+   "MediaType": "SSD",
+   "BusType": "NVMe",
+   "Size": "1000204886016",
+   "HealthStatus": "Healthy",
+   "OperationalStatus": "OK",
+   "SpindleSpeed": "0",
+   "FirmwareVersion": "P3BR0A27",
+   "reliability": null
+  }
+ ],
+ "volumes": [
+  {
+   "DeviceID": "C:",
+   "FileSystem": "NTFS",
+   "Size": 548262637568,
+   "FreeSpace": 372652871680
+  },
+  {
+   "DeviceID": "D:",
+   "FileSystem": "NTFS",
+   "Size": 450886627328,
+   "FreeSpace": 206950014976
+  }
+ ],
+ "gpus": [
+  {
+   "Name": "Intel(R) Iris(R) Xe Graphics",
+   "AdapterCompatibility": "Intel Corporation",
+   "AdapterRAM": 1073741824,
+   "DriverVersion": "31.0.101.4502",
+   "CurrentHorizontalResolution": 1920,
+   "CurrentVerticalResolution": 1080,
+   "CurrentRefreshRate": 144,
+   "Status": "OK"
+  },
+  {
+   "Name": "NVIDIA GeForce GTX 1650",
+   "AdapterCompatibility": "NVIDIA",
+   "AdapterRAM": 4293918720,
+   "DriverVersion": "32.0.16.1047",
+   "CurrentHorizontalResolution": 3840,
+   "CurrentVerticalResolution": 2160,
+   "CurrentRefreshRate": 30,
+   "Status": "OK"
+  }
+ ],
+ "monitors": [
+  {
+   "manufacturer": "CMN",
+   "product": "1521",
+   "name": "",
+   "year": 2020,
+   "week": 10,
+   "width_cm": 34,
+   "height_cm": 19,
+   "connection": 2147483648
+  }
+ ],
+ "battery": {
+  "manufacturer": "HP",
+  "chemistry": "LION",
+  "design_mwh": 52552,
+  "full_mwh": 44987,
+  "cycles": 138,
+  "remaining_mwh": 24047,
+  "voltage_mv": 11027,
+  "online": false,
+  "windows_charge_rate": 0,
+  "windows_discharge_rate": -2147483648
+ },
+ "network": [
+  {
+   "InterfaceDescription": "Realtek Gaming GbE Family Controller",
+   "MediaType": "802.3",
+   "PhysicalMediaType": "802.3",
+   "LinkSpeed": "0 bps",
+   "Status": "Disconnected",
+   "DriverVersion": "1168.29.50.202"
+  },
+  {
+   "InterfaceDescription": "MediaTek MT7921 Wi-Fi 6 802.11ax PCIe Adapter",
+   "MediaType": "Native 802.11",
+   "PhysicalMediaType": "Native 802.11",
+   "LinkSpeed": "144.4 Mbps",
+   "Status": "Up",
+   "DriverVersion": "3.5.0.1383"
+  }
+ ],
+ "devices": {
+  "Camera": [
+   {
+    "name": "HP Wide Vision HD Camera",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   }
+  ],
+  "AudioEndpoint": [
+   {
+    "name": "Microphone Array (Intel® Smart Sound Technology for Digital Microphones)",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "Speaker (Realtek(R) Audio)",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   }
+  ],
+  "Keyboard": [
+   {
+    "name": "HID Keyboard Device",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "Standard 101/102-Key or Microsoft Natural PS/2 Keyboard for HP Hotkey Support",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   }
+  ],
+  "Mouse": [
+   {
+    "name": "ELAN Input Device",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   }
+  ],
+  "Bluetooth": [
+   {
+    "name": "MediaTek Bluetooth Adapter",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   }
+  ],
+  "Biometric": [],
+  "USB": [
+   {
+    "name": "USB Root Hub (USB 3.0)",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "USB Composite Device",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "USB Composite Device",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "Intel(R) USB 3.20 eXtensible Host Controller - 1.20 (Microsoft)",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "Intel(R) USB 3.10 eXtensible Host Controller - 1.20 (Microsoft)",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   },
+   {
+    "name": "USB Root Hub (USB 3.0)",
+    "status": "OK",
+    "problem": "CM_PROB_NONE"
+   }
+  ]
+ },
+ "problem_devices": [],
+ "locks": {
+  "azure_ad_joined": false,
+  "domain_joined": false,
+  "enterprise_joined": false,
+  "mdm_enrolled": false,
+  "bitlocker_c": 2,
+  "windows_license_status": 1,
+  "secure_boot": 0
+ }
+}

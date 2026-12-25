@@ -1,0 +1,15 @@
+[package]
+name = "oncore-check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "فاحص | OnCore Check"
+
+[build-dependencies]
+tauri-build = "2.8.1"
+
+[dependencies]
+kamwatt-core = { path = "../crates/kamwatt-core" }
+serde_json = "1.0.157"
+tauri = { version = "2.13.1", features = ["image-png"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }

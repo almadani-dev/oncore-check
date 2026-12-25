@@ -1,0 +1,36 @@
+//! كل نصوص الواجهة هون بس. لإضافة لغة: ثابت ثاني من نفس النوع.
+pub struct Text {
+    pub app: &'static str,
+    pub tag: &'static str,
+    pub setup_title: &'static str,
+    pub setup_text: &'static str,
+    pub live: &'static str,
+    pub cpu_use: &'static str,
+    pub battery: &'static str,
+    pub gpu: &'static str,
+    pub power: &'static str,
+    pub version: &'static str,
+    pub none: &'static str,
+    pub unread: &'static str,
+    pub plugged: &'static str,
+    pub unplugged: &'static str,
+    pub failed: &'static str,
+}
+
+pub const T: Text = Text {
+    app: "فاحص",
+    tag: "OnCore Check",
+    setup_title: "البرنامج قيد التجهيز",
+    setup_text: "هاد هيكل للتأكد إن البناء والقراءة شغالين. باقي الشاشات بتنبني فوقه.",
+    live: "قراءات حية",
+    cpu_use: "استخدام المعالج",
+    battery: "البطارية",
+    gpu: "كرت الشاشة",
+    power: "الشاحن",
+    version: "النسخة",
+    none: "غير موجود",
+    unread: "ما قدرنا نقرأها",
+    plugged: "مشبوك",
+    unplugged: "مش مشبوك",
+    failed: "ما قدرنا نقرأ الجهاز",
+};

@@ -1,0 +1,17 @@
+name: مشكلة / Problem
+description: قراءة غلط، أو إشي ما اشتغل
+body:
+  - type: textarea
+    attributes:
+      label: شو صار؟ What happened?
+      description: وشو كنت متوقع يصير. لا تكتب رقم الجهاز التسلسلي.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: موديل الجهاز / Device model
+      placeholder: HP Victus 15-fa0xxx
+  - type: input
+    attributes:
+      label: نسخة البرنامج وويندوز / App and Windows version
+      placeholder: 0.1.0, Windows 11

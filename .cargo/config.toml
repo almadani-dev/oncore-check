@@ -1,0 +1,6 @@
+[alias]
+xtask = "run --quiet --release -p xtask --"
+
+# ملف واحد بدون مكتبات: بيشتغل على ويندوز نضيف
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

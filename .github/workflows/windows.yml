@@ -1,0 +1,86 @@
+# بيبني على ويندوز، بيختبر، بيفتح البرنامج وبيصوّره، وبيكتب النتيجة على فرع ci-results.
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', 'crates/**', 'ui/**', 'fixtures/**', 'xtask/**', '.cargo/**', 'Cargo.*', '.github/workflows/windows.yml']
+concurrency:
+  group: windows
+  cancel-in-progress: true
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - name: build
+        id: build
+        run: set -o pipefail; mkdir -p out && rustup target add wasm32-unknown-unknown && cargo xtask build 2>&1 | tee out/build.txt
+      - name: test
+        id: test
+        run: set -o pipefail; cargo test --release --workspace --exclude oncore-ui 2>&1 | tee out/test.txt
+      # لحال، عشان ينحفظ حتى لو خطوة بعده فشلت (بناء من الصفر بياخد أكثر من 10 دقايق)
+      - uses: actions/cache/save@v4
+        if: always() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+      - name: screenshots
+        id: shots
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          # الـ runner مدير، وWebView2 بيتجاهل متغيرات البيئة للبرامج اللي بصلاحية مدير. سياسة HKLM بس بتنقرأ
+          MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v oncore-check.exe /t REG_SZ /d '--remote-debugging-port=9333' /f
+          ./target/release/oncore-check.exe & app=$!
+          ok=0; cargo xtask shot out > out/shots.txt 2>&1 || ok=1
+          if [ $ok = 1 ]; then
+            { echo "--- تشخيص"; kill -0 $app 2>&1 && echo "البرنامج شغال" || echo "البرنامج سكّر"
+              powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' or Name='oncore-check.exe'\" | ForEach-Object { \$_.CommandLine }" | cut -c1-300 | head -5
+            } >> out/shots.txt
+          fi
+          cat out/shots.txt; kill $app 2>/dev/null || true
+          exit $ok
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.build.outcome == 'success'
+        with:
+          name: oncore-check
+          path: target/release/oncore-check.exe
+          retention-days: 14
+      - name: publish results
+        if: always()
+        run: |
+          cat out/build.txt out/test.txt out/shots.txt > out/log.txt 2>/dev/null || true
+          {
+            echo "# نتيجة البناء"
+            echo
+            echo "- commit: $GITHUB_SHA"
+            echo "- الاختبارات: ${{ steps.test.outcome }} ($(grep -c '^test .* ok$' out/test.txt || true) نجح، $(grep -c '^test .* FAILED$' out/test.txt || true) فشل)"
+            echo "- البناء: ${{ steps.build.outcome }}"
+            echo "- فتح البرنامج والصور: ${{ steps.shots.outcome }}"
+            echo "- الملف الجاهز: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (تحت Artifacts)"
+          } > out/summary.md
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          rm -f out/test.txt out/build.txt out/shots.txt
+          cd out && git init -q -b ci-results && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "ci: ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-results

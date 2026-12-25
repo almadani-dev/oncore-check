@@ -1,0 +1,16 @@
+OnCore Check includes or builds on:
+
+PowerMeter (MIT) - measurement model
+  Copyright (c) 2026 designibraheem-bot
+  https://github.com/designibraheem-bot/PowerMeter
+
+JetBrains Mono (SIL Open Font License 1.1) - ui/assets/fonts/JetBrainsMono-OFL.txt
+  Copyright 2020 The JetBrains Mono Project Authors
+
+Thmanyah typeface - embedded in official builds only, not part of this repository
+  Copyright (c) 2026 Thmanyah for Publishing and Distribution
+  The font files may not be extracted or redistributed.
+
+Rust libraries: see Cargo.lock. Tauri (MIT or Apache-2.0), Leptos (MIT).
+
+The OnCore+ name and logo belong to OnCore Plus and are not covered by the MIT license.
