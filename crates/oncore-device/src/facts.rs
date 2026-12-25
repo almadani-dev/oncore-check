@@ -78,7 +78,12 @@ impl Monitor {
 /// ‏"12th Gen Intel(R) Core(TM) i7-12700H" ← ‏"Core i7-12700H"
 pub fn short_cpu(name: &str) -> String {
     let name = name.replace("(R)", "").replace("(TM)", "");
-    let start = ["Core", "Ryzen", "Xeon", "Celeron", "Pentium", "Athlon"].iter().filter_map(|k| name.find(k)).min().unwrap_or(0);
+    let start = ["Core", "Ryzen", "Xeon", "Celeron", "Pentium", "Athlon"]
+        .iter()
+        // ‏"80-Core" مش اسم عيلة
+        .filter_map(|k| name.match_indices(k).map(|(i, _)| i).find(|i| *i == 0 || name[..*i].ends_with(' ')))
+        .min()
+        .unwrap_or(0);
     let words: Vec<&str> = name[start..].split_whitespace().take_while(|w| !["CPU", "with", "@"].contains(w)).collect();
     // ‏"6-Core Processor" بالآخر
     let end = words.iter().position(|w| w.ends_with("-Core")).unwrap_or(words.len());
@@ -122,6 +127,7 @@ mod tests {
             ("Intel(R) Core(TM) Ultra 7 155H", "Core Ultra 7 155H"),
             ("AMD Ryzen 5 3600 6-Core Processor", "Ryzen 5 3600"),
             ("Snapdragon X Elite", "Snapdragon X Elite"),
+            ("AMD EPYC 9V74 80-Core Processor", "AMD EPYC 9V74"),
         ] {
             assert_eq!(short_cpu(long), short);
         }
