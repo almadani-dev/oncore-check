@@ -317,23 +317,13 @@ pub struct Snapshot {
 impl From<Device> for Snapshot {
     fn from(d: Device) -> Self {
         use Section::Ready;
-        let (mut disks, mut volumes) = (d.disks, d.volumes);
-        // تسجيل قديم بدون أرقام: الترتيب هو الرقم، والأقسام للهارد الوحيد
-        for (i, disk) in disks.iter_mut().enumerate() {
-            disk.index.get_or_insert(i as u32);
-        }
-        if let [only] = &disks[..] {
-            for v in &mut volumes {
-                v.disk = v.disk.or(only.index);
-            }
-        }
         Self {
             demo: false,
             admin: d.admin,
             machine: Ready(Machine { system: d.system, bios: d.bios, board: d.board, windows: d.windows }),
             cpu: Ready(d.cpu),
             ram: Ready(d.ram),
-            disks: Ready(Disks { disks, volumes }),
+            disks: Ready(Disks { disks: d.disks, volumes: d.volumes }),
             gpus: Ready(d.gpus),
             monitors: Ready(d.monitors),
             battery: Ready(d.battery),

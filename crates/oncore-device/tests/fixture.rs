@@ -10,6 +10,8 @@ fn fixture_loads() {
     assert_eq!((d.cpu[0].number_of_cores, d.cpu[0].number_of_logical_processors), (Some(14), Some(20)));
     assert_eq!(d.ram.modules.len(), 2);
     assert_eq!(d.disks[0].size, Some(1000204886016));
+    // الواجهة بتربط القراءة الحية والأقسام برقم الهارد
+    assert_eq!((d.disks[0].index, d.volumes[0].disk, d.volumes[1].disk), (Some(0), Some(0), Some(0)));
     let b = d.battery.unwrap();
     assert_eq!((b.full_mwh, b.design_mwh, b.cycles), (Some(44987), Some(52552), Some(138)));
     assert_eq!(d.locks.bitlocker_c, Some(2));
@@ -50,13 +52,4 @@ fn snapshot_waits_for_slow_sections() {
     assert_eq!(s.device(String::new()).gpus, []);
     s.gpus = Section::Reading;
     assert!(!s.settled());
-}
-
-/// التسجيلات القديمة ما فيها رقم الهارد، والواجهة بتربط القراءة الحية والأقسام فيه
-#[test]
-fn old_capture_gets_disk_numbers() {
-    let snapshot = Snapshot::from(victus());
-    let all = snapshot.disks.ready().unwrap();
-    assert_eq!(all.disks[0].index, Some(0));
-    assert!(all.volumes.iter().all(|v| v.disk == Some(0)));
 }

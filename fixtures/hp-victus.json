@@ -77,6 +77,7 @@
    "OperationalStatus": "OK",
    "SpindleSpeed": "0",
    "FirmwareVersion": "P3BR0A27",
+   "Index": 0,
    "reliability": null
   }
  ],
@@ -85,13 +86,15 @@
    "DeviceID": "C:",
    "FileSystem": "NTFS",
    "Size": 548262637568,
-   "FreeSpace": 372652871680
+   "FreeSpace": 372652871680,
+   "disk": 0
   },
   {
    "DeviceID": "D:",
    "FileSystem": "NTFS",
    "Size": 450886627328,
-   "FreeSpace": 206950014976
+   "FreeSpace": 206950014976,
+   "disk": 0
   }
  ],
  "gpus": [
