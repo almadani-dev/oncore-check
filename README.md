@@ -48,7 +48,6 @@
 </div>
 
 ```powershell
-rustup target add wasm32-unknown-unknown
 cargo xtask build      # target\release\oncore-check.exe
 cargo test --release --workspace --exclude oncore-ui
 ```
