@@ -305,6 +305,13 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
     let face = Memo::new(move |_| app.snap.with(|s| app.now.with(|l| card.face(s, l.as_ref()))));
     let details = Memo::new(move |_| app.snap.with(|s| tables(card, s)));
     let remarks = Memo::new(move |_| app.snap.with(|s| notes(card, s)));
+    // التحذيرات فوق، والشرح تحت
+    let notes_view = move |alarms: bool| {
+        move || {
+            let list = remarks.get().into_iter().filter(|(tone, _)| (*tone != Tone::Quiet) == alarms);
+            list.map(|(tone, text)| view! { <p class=format!("note {}", tone.class())><Icon path=tone.icon()/>{text}</p> }).collect_view()
+        }
+    };
     let measuring = Memo::new(move |_| app.snap.with(|s| s.speed == Section::Reading));
     let speed = Memo::new(move |_| app.snap.with(|s| has_speed(card, s)));
     let asleep = Memo::new(move |_| {
@@ -345,6 +352,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
                 {move || face.get().status.map(|(tone, text)| view! { <Status tone text/> })}
                 {extra(card, app)}
             </div>
+            {notes_view(true)}
             <Show when=move || needs_admin.get()>
                 <div class="card ask">
                     <p>{T.read_health_why}</p>
@@ -365,9 +373,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             <Show when=move || asleep.get()>
                 <p class="note quiet"><Icon path=icons::INFO/>{T.asleep_why}</p>
             </Show>
-            {move || remarks.get().into_iter().map(|(tone, text)| view! {
-                <p class=format!("note {}", tone.class())><Icon path=tone.icon()/>{text}</p>
-            }).collect_view()}
+            {notes_view(false)}
             <Show when=move || speed.get()>
                 <button class="ghost" disabled=move || measuring.get() on:click=move |_| call("measure_speed")>
                     {move || if measuring.get() { T.measuring } else { T.measure_again }}

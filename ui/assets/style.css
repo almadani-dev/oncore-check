@@ -69,6 +69,7 @@ main>*+*,.part>*+*{margin-top:16px}
 .locks{list-style:none;padding:12px 20px;display:grid;gap:8px}
 .locks li,.note{display:flex;gap:11px;align-items:flex-start}
 .locks li>.i,.note>.i{color:var(--s);margin-top:2px}
+.note.bad,.note.warn{font-weight:500}
 .locks li.quiet,.note.quiet{color:var(--soft)}
 .locks .bad,.locks .warn{font-weight:500}
 
@@ -103,8 +104,9 @@ button:disabled{opacity:.6;cursor:default}
 .now .status{font-size:16px}
 .ask{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
 .ask p{flex:1 1 300px}
+.ask p[role=status]{flex-basis:100%}
 .ask p:empty{display:none}
-.charts,.tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}
+.charts,.tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
 .charts:empty{display:none}
 .tables{align-items:start}
 .chart figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px}

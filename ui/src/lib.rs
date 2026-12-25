@@ -144,7 +144,12 @@ async fn follow_live(app: App) {
 #[component]
 fn PartCard(card: Card, app: App) -> impl IntoView {
     let face = Memo::new(move |_| app.snap.with(|s| app.now.with(|l| card.face(s, l.as_ref()))));
-    let spark = card.tracks().first().map(|t| view! { <Spark points=app.points(card, *t) unit=t.unit/> });
+    // قطعة مش موجودة أو ما انقرأت ما إلها رسم فاضي
+    let shown = Memo::new(move |_| face.with(|f| f.value != T.missing && f.value != T.failed));
+    let spark = card.tracks().first().map(|t| {
+        let t = *t;
+        view! { <Show when=move || shown.get()><Spark points=app.points(card, t) unit=t.unit/></Show> }
+    });
     view! {
         <button class=format!("card part-card {}", card.color()) id=card.id() on:click=move |_| app.show(card)>
             <span class="title n"><Icon path=Signal::derive(move || face.get().icon)/>{move || face.get().title}</span>
