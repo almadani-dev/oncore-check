@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["app", "ui", "xtask", "crates/kamwatt-core", "crates/oncore-device"]
+members = ["app", "ui", "xtask", "crates/kamwatt-core", "crates/oncore-device", "crates/oncore-windows"]
 default-members = ["app"]
 
 [workspace.package]

@@ -241,6 +241,150 @@ pub struct Locks {
     pub secure_boot: Option<u32>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Machine {
+    pub system: System,
+    pub bios: Bios,
+    pub board: Board,
+    pub windows: Windows,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Disks {
+    pub disks: Vec<Disk>,
+    pub volumes: Vec<Volume>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Others {
+    pub devices: BTreeMap<String, Vec<Part>>,
+    pub problem_devices: Vec<Part>,
+}
+
+/// قياس السرعة الخفيف
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Speed {
+    /// نقاط: 1000 = Core i7-12700H على الشاحن
+    pub cpu_single: Option<u32>,
+    pub cpu_multi: Option<u32>,
+    pub ram_gbps: Option<f64>,
+    pub disk_mbps: Option<f64>,
+    pub on_battery: bool,
+    /// الجهاز كان مشغول وقت القياس
+    pub busy: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Section<T> {
+    #[default]
+    Reading,
+    Ready(T),
+    Failed(String),
+}
+
+impl<T> Section<T> {
+    pub fn ready(&self) -> Option<&T> {
+        match self {
+            Self::Ready(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+/// اللي بتعرضه الواجهة: كل قسم بيجهز لحاله
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Snapshot {
+    pub demo: bool,
+    pub admin: bool,
+    pub machine: Section<Machine>,
+    pub cpu: Section<Vec<Cpu>>,
+    pub ram: Section<Ram>,
+    pub disks: Section<Disks>,
+    pub gpus: Section<Vec<Gpu>>,
+    pub monitors: Section<Vec<Monitor>>,
+    pub battery: Section<Option<Battery>>,
+    pub network: Section<Vec<Net>>,
+    pub others: Section<Others>,
+    pub locks: Section<Locks>,
+    pub speed: Section<Speed>,
+}
+
+impl From<Device> for Snapshot {
+    fn from(_d: Device) -> Self {
+        Self::default()
+    }
+}
+
+impl Snapshot {
+    /// اللي انقرأ لحد هلق، بشكل ملفات `fixtures/`
+    pub fn device(&self, _captured: String) -> Device {
+        Device::default()
+    }
+
+    /// ما ضل إشي عم ينقرأ
+    pub fn settled(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Live {
+    /// بيزيد كل ما تغيّر إشي بـ `Snapshot`
+    pub rev: u32,
+    pub cpu_pct: Option<f64>,
+    pub cpu_w: Option<f64>,
+    pub online: Option<bool>,
+    pub battery_pct: Option<f64>,
+    pub charge_w: Option<f64>,
+    pub discharge_w: Option<f64>,
+    pub ram_used: Option<u64>,
+    pub ram_total: Option<u64>,
+    pub disks: Vec<DiskLive>,
+    pub gpus: Vec<GpuLive>,
+    pub net: Vec<NetLive>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiskLive {
+    pub index: u32,
+    pub busy_pct: Option<f64>,
+    pub read_bps: Option<f64>,
+    pub write_bps: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GpuLive {
+    pub name: String,
+    pub pct: Option<f64>,
+    pub watts: Option<f64>,
+    pub temp_c: Option<f64>,
+    pub asleep: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetLive {
+    pub name: String,
+    pub connected: bool,
+    pub link_bps: Option<f64>,
+    pub down_bps: Option<f64>,
+    pub up_bps: Option<f64>,
+}
+
+impl Net {
+    pub fn is_wifi(&self) -> bool {
+        self.physical_media_type.as_deref() == Some("Native 802.11")
+    }
+}
+
 impl Device {
     /// نسخة للحفظ بملف: بدون أي رقم تسلسلي
     pub fn for_capture(mut self) -> Self {

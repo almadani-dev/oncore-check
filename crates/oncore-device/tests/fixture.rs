@@ -1,4 +1,4 @@
-use oncore_device::model::Device;
+use oncore_device::model::{Device, Section, Snapshot};
 
 fn victus() -> Device {
     serde_json::from_str(include_str!("../../../fixtures/hp-victus.json")).unwrap()
@@ -31,4 +31,23 @@ fn capture_has_no_serials() {
     let text = serde_json::to_string(&d.for_capture()).unwrap();
     assert!(!text.contains("ABC123"));
     assert!(text.contains(r#""has_serial":true"#));
+}
+
+#[test]
+fn snapshot_keeps_everything() {
+    let d = victus();
+    let s = Snapshot::from(d.clone());
+    assert!(s.settled());
+    assert_eq!(s.device("2026-12-25".into()), d);
+}
+
+#[test]
+fn snapshot_waits_for_slow_sections() {
+    assert!(!Snapshot::default().settled());
+    let mut s = Snapshot::from(victus());
+    s.gpus = Section::Failed("timeout".into());
+    assert!(s.settled(), "اللي فشل ما بينستنى");
+    assert_eq!(s.device(String::new()).gpus, []);
+    s.gpus = Section::Reading;
+    assert!(!s.settled());
 }
