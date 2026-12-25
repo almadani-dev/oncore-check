@@ -78,7 +78,7 @@ impl Monitor {
 /// ‏"12th Gen Intel(R) Core(TM) i7-12700H" ← ‏"Core i7-12700H"
 pub fn short_cpu(name: &str) -> String {
     let name = name.replace("(R)", "").replace("(TM)", "");
-    let start = ["Core", "Ryzen", "Xeon", "Celeron", "Pentium", "Athlon"].iter().find_map(|k| name.find(k)).unwrap_or(0);
+    let start = ["Core", "Ryzen", "Xeon", "Celeron", "Pentium", "Athlon"].iter().filter_map(|k| name.find(k)).min().unwrap_or(0);
     let words: Vec<&str> = name[start..].split_whitespace().take_while(|w| !["CPU", "with", "@"].contains(w)).collect();
     // ‏"6-Core Processor" بالآخر
     let end = words.iter().position(|w| w.ends_with("-Core")).unwrap_or(words.len());

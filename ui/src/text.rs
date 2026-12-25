@@ -68,7 +68,6 @@ pub struct Text {
     pub plugged: &'static str,
     pub charger: &'static str,
 
-    pub last_minute: &'static str,
     pub now: &'static str,
     pub minute_ago: &'static str,
     pub seconds_ago: &'static str,
@@ -149,7 +148,6 @@ pub struct Text {
     pub mice: &'static str,
     pub bluetooth: &'static str,
     pub biometric: &'static str,
-    pub network: &'static str,
     pub no_problems: &'static str,
     pub with_problem: &'static str,
     pub problem_driver: &'static str,
@@ -244,7 +242,6 @@ pub const T: Text = Text {
     plugged: "مشبوك",
     charger: "الشاحن",
 
-    last_minute: "آخر دقيقة",
     now: "هلق",
     minute_ago: "قبل دقيقة",
     seconds_ago: "قبل {} ثانية: {}",
@@ -325,7 +322,6 @@ pub const T: Text = Text {
     mice: "التاتش والماوس",
     bluetooth: "البلوتوث",
     biometric: "البصمة والوجه",
-    network: "الشبكة",
     no_problems: "ما في مشاكل تعريفات",
     with_problem: "عليها مشكلة",
     problem_driver: "ناقصها تعريف",
@@ -392,7 +388,7 @@ pub fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

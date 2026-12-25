@@ -215,13 +215,12 @@ impl Card {
             Self::Disk(_) => {
                 let all = ready!(s.disks);
                 let Some(d) = all.disks.get(i) else { return none() };
-                let has_windows = all.volumes.iter().any(|v| v.disk == d.index && v.device_id.as_deref() == Some("C:"));
                 face(
                     percent(disk_live(live, s, i).and_then(|d| d.busy_pct)),
                     vec![
                         d.friendly_name.as_deref().map(ltr),
                         Some(format!("{} {}", d.size.map(decimal).unwrap_or_default(), disk_kind(d).map(ltr).unwrap_or_default())),
-                        has_windows.then(|| speed(&|v| v.disk_mbps.map(|m| ltr(format!("{m:.0} MB/s"))))).flatten(),
+                        has_windows(all, d).then(|| speed(&|v| v.disk_mbps.map(|m| ltr(format!("{m:.0} MB/s"))))).flatten(),
                     ],
                     Some(disk_status(d)),
                 )
@@ -307,6 +306,11 @@ pub fn ram_pct(l: &Live) -> Option<f64> {
 pub fn disk_live<'a>(l: &'a Live, s: &Snapshot, i: usize) -> Option<&'a DiskLive> {
     let index = s.disks.ready()?.disks.get(i)?.index?;
     l.disks.iter().find(|d| d.index == index)
+}
+
+/// السرعة بتنقاس على هارد ويندوز بس
+pub fn has_windows(all: &Disks, d: &Disk) -> bool {
+    all.volumes.iter().any(|v| v.disk == d.index && v.device_id.as_deref() == Some("C:"))
 }
 
 pub fn gpu_live<'a>(l: &'a Live, s: &Snapshot, i: usize) -> Option<&'a GpuLive> {

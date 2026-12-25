@@ -93,7 +93,7 @@ fn tables(card: Card, s: &Snapshot) -> Vec<(String, Vec<Row>)> {
                 row(T.kind, disk_kind(d).map(ltr)),
                 row(T.firmware, latin(&d.firmware_version)),
             ];
-            if s.speed.ready().is_some() && volumes.iter().any(|v| v.device_id.as_deref() == Some("C:")) {
+            if s.speed.ready().is_some() && has_windows(all, d) {
                 first.push(row(T.speed_disk, speed.disk_mbps.map(|m| ltr(format!("{m:.0} MB/s")))));
             }
             let mut out = vec![(String::new(), first)];
@@ -256,6 +256,15 @@ fn connection(m: &Monitor) -> Option<String> {
     }))
 }
 
+/// إله رقم سرعة: المعالج والرام وهارد ويندوز
+fn has_speed(card: Card, s: &Snapshot) -> bool {
+    match card {
+        Card::Cpu | Card::Ram => true,
+        Card::Disk(i) => s.disks.ready().and_then(|all| Some(has_windows(all, all.disks.get(i)?))).unwrap_or_default(),
+        _ => false,
+    }
+}
+
 /// ملاحظات تحت الجداول
 fn notes(card: Card, s: &Snapshot) -> Vec<(Tone, String)> {
     let mut out = vec![];
@@ -265,6 +274,9 @@ fn notes(card: Card, s: &Snapshot) -> Vec<(Tone, String)> {
             if let Some(Health::Ready(h)) = s.disks.ready().and_then(|d| d.disks.get(i)).map(|d| &d.health) {
                 out.extend(h.warnings.iter().map(|w| (Tone::Bad, warning(w))));
             }
+            if s.disks.ready().is_some() && !has_speed(card, s) {
+                out.push((Tone::Quiet, T.speed_other_disk.into()));
+            }
         }
         Card::Screen(_) if s.monitors.ready().and_then(|m| m.get(i)).is_some_and(Monitor::below_best) => {
             out.push((Tone::Warn, T.below_best_why.into()));
@@ -272,7 +284,7 @@ fn notes(card: Card, s: &Snapshot) -> Vec<(Tone, String)> {
         Card::Machine => out.push((Tone::Quiet, T.locks_limit.into())),
         _ => {}
     }
-    if matches!(card, Card::Cpu | Card::Ram | Card::Disk(_)) {
+    if has_speed(card, s) {
         if let Some(v) = s.speed.ready() {
             if v.on_battery {
                 out.push((Tone::Quiet, T.speed_on_battery.into()));
@@ -294,6 +306,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
     let details = Memo::new(move |_| app.snap.with(|s| tables(card, s)));
     let remarks = Memo::new(move |_| app.snap.with(|s| notes(card, s)));
     let measuring = Memo::new(move |_| app.snap.with(|s| s.speed == Section::Reading));
+    let speed = Memo::new(move |_| app.snap.with(|s| has_speed(card, s)));
     let needs_admin = Memo::new(move |_| {
         app.snap.with(|s| s.disks.ready().and_then(|d| d.disks.get(card.index())).is_some_and(|d| d.health == Health::NeedsAdmin))
     });
@@ -326,7 +339,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             <div class="now">
                 <strong class="n">{move || face.get().value}</strong>
                 {move || face.get().status.map(|(tone, text)| view! { <Status tone text/> })}
-                {temperature(card, app)}
+                {extra(card, app)}
             </div>
             <Show when=move || needs_admin.get()>
                 <div class="card ask">
@@ -348,7 +361,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             {move || remarks.get().into_iter().map(|(tone, text)| view! {
                 <p class=format!("note {}", tone.class())><Icon path=tone.icon()/>{text}</p>
             }).collect_view()}
-            <Show when=move || matches!(card, Card::Cpu | Card::Ram | Card::Disk(_))>
+            <Show when=move || speed.get()>
                 <button class="ghost" disabled=move || measuring.get() on:click=move |_| call("measure_speed")>
                     {move || if measuring.get() { T.measuring } else { T.measure_again }}
                 </button>
@@ -369,13 +382,24 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
     }
 }
 
-/// حرارة الكرت، من NVIDIA وAMD بس
-fn temperature(card: Card, app: App) -> impl IntoView {
-    let temp = Memo::new(move |_| {
-        let Card::Gpu(i) = card else { return None };
-        app.snap.with(|s| app.now.with(|l| gpu_live(l.as_ref()?, s, i)?.temp_c))
+/// رقم حي زيادة: حرارة الكرت (NVIDIA وAMD بس)، والمستعمل من الرام
+fn extra(card: Card, app: App) -> impl IntoView {
+    let text = Memo::new(move |_| {
+        app.snap.with(|s| {
+            app.now.with(|l| {
+                let l = l.as_ref()?;
+                match card {
+                    Card::Gpu(i) => Some(format!("{} {}", T.temp, ltr(format!("{:.0} °C", gpu_live(l, s, i)?.temp_c?)))),
+                    Card::Ram => {
+                        let gb = |b: u64| format!("{:.1}", b as f64 / (1u64 << 30) as f64);
+                        Some(fill(T.used_of, &[&gb(l.ram_used?), &gb(l.ram_total?)]))
+                    }
+                    _ => None,
+                }
+            })
+        })
     });
-    move || temp.get().map(|t| view! { <span class="n soft">{format!("{} {}", T.temp, ltr(format!("{t:.0} °C")))}</span> })
+    move || text.get().map(|t| view! { <span class="n soft">{t}</span> })
 }
 
 #[component]
