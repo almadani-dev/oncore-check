@@ -17,23 +17,34 @@
 - **بتصلّح أجهزة:** حدّد القطعة التعبانة، وقارن قبل التصليح وبعده.
 - **بتستلم أجهزة لمؤسسة:** سجّل مواصفات وحالة كل جهاز.
 
+## شو شغال هلق
+
+| | |
+|---|---|
+| **كل القطع من أول ما يفتح** | بطاقة لكل قطعة: المعالج، الرام، الهارد، البطارية، كروت الشاشة، الشبكة، الشاشات، وويندوز |
+| **مراقبة لايف** | رسم آخر دقيقة لكل قطعة، ومعه سحب الكهربا بالواط |
+| **صحة الهارد والبطارية** | العمر الباقي وساعات التشغيل والتحذيرات من الهارد نفسه، وسعة البطارية مقابل الأصلية |
+| **هل الجهاز مقفول؟** | مربوط بشركة، مشفّر بـ BitLocker، أو ويندوز مش مفعّل |
+| **الشاشات الخارجية** | بتطلع لحالها أول ما تنشبك: الحجم، سنة الصنع، وإذا شغالة أقل من قدرتها |
+| **قياس سرعة خفيف** | المعالج والرام والهارد، حوالي 6 ثواني |
+
+بينفحص على ويندوز بشكل تلقائي مع كل تعديل، ولسا ما انجرّب على أجهزة كفاية.
+
 ## شو رح يعمل
 
 | | |
 |---|---|
-| **كل التفاصيل من أول ما يفتح** | المعالج، الرام، الهارد، البطارية، كروت الشاشة، الشبكة، وويندوز |
-| **مراقبة لايف** | رسم حي لكل قطعة، وقت الفحص ووقت الاستخدام العادي، ومعه سحب الكهربا بالواط |
 | **فحص كامل أو قطعة وحدة** | 5 أو 10 أو 20 دقيقة، أو زر لكل قطعة لحالها |
 | **علامة من 100 لكل قطعة** | للحالة، وجنبها تصنيف للقوة، ومعدل للجهاز كله |
 | **فحص الشاشات** | شاشة اللابتوب، أو شاشة خارجية لحالها: بكسل ميت، تسريب إضاءة، ألوان، وحركة |
 | **فحص بإيدك** | الكيبورد، التاتش، السماعات، المايك، الكاميرا، والمنافذ |
-| **هل الجهاز مقفول؟** | مربوط بشركة، مشفّر بـ BitLocker، أو ويندوز مش مفعّل |
 | **تقرير** | PDF للزبون، وجدول إكسل لكل الأجهزة اللي فحصتها |
 
 ## خصوصيتك وأمان الجهاز
 
 - ما بيبعت شي لأي مكان، وما بدّه حساب.
-- الهارد قراءة بس: ما بيكتب عليه وما بيفتح ملفاتك.
+- الهارد قراءة بس: ما بيكتب عليه إلا الملف اللي بتطلب تحفظه، وما بيفتح ملفاتك.
+- بيطلب موافقة المدير مرة وحدة لقراءة صحة الهارد. إذا قلت لأ، الباقي بيشتغل عادي.
 - ما بيركّب تعريفات ولا برامج على الجهاز.
 - الكود مفتوح، وبتقدر تقرأه كله.
 
@@ -59,6 +70,8 @@ cargo test --release --workspace --exclude oncore-ui
 |---|---|
 | `app/` | البرنامج والنافذة |
 | `ui/` | الواجهة. كل النصوص بـ `ui/src/text.rs` |
+| `crates/oncore-device/` | أنواع البيانات والحساب، بدون ويندوز |
+| `crates/oncore-windows/` | القراءة من ويندوز |
 | `crates/kamwatt-core/` | قراءة المعالج والبطارية والشاحن وكرت الشاشة |
 | `xtask/` | أدوات البناء والتصوير |
 | `fixtures/` | قراءات من جهاز حقيقي بدون أرقام تسلسلية، للتطوير والاختبار |
@@ -81,17 +94,26 @@ cargo test --release --workspace --exclude oncore-ui
 
 > **In development.** There is no download yet. The first version will appear under [Releases](https://github.com/almadani-dev/oncore-check/releases).
 
-**Planned features**
+**Working now**
 
-- Full specs the moment it opens, with live graphs for every part and power draw in watts
+- A card for every part the moment it opens: CPU, memory, disks, battery, GPUs, network, screens and Windows
+- Live graphs of the last minute, with power draw in watts
+- Disk health as reported by the drive, and battery capacity against its design
+- Lock checks: company management, Autopilot, BitLocker, Windows activation
+- External monitors appear as soon as they are plugged in
+- A light speed test of the CPU, memory and system disk
+
+It is built and checked on Windows with every change, but has not been tried on enough real machines yet.
+
+**Planned**
+
 - A full test (5, 10 or 20 minutes) or a single part on its own
 - A condition score out of 100 per part, a separate performance class, and an overall average
 - Screen tests for the laptop panel or an external monitor: dead pixels, backlight bleed, colours, motion
 - Guided keyboard, touchpad, speaker, microphone, camera and port tests
-- Lock checks: company management, BitLocker, Windows activation
 - A PDF report and an Excel log
 
-**Safe by design:** nothing leaves the computer, disks are read-only, and no drivers or software are installed.
+**Safe by design:** nothing leaves the computer, disks are read-only, and no drivers or software are installed. It asks for administrator approval once, only to read disk health; everything else works without it.
 
 **Requirements:** Windows 10 or 11, 64-bit. A clean, never-updated Windows 10 may lack Microsoft's [WebView2](https://go.microsoft.com/fwlink/p/?LinkId=2124703); the app tells you if it does.
 

@@ -276,7 +276,8 @@ pub fn locks() -> Res<Locks> {
     Ok(Locks {
         azure_ad_joined: entra(),
         domain_joined: domain(),
-        enterprise_joined: Some(false),
+        // ما بنقرأها، فما بنقول «لأ»
+        enterprise_joined: None,
         mdm_enrolled: mdm(),
         autopilot_tenant: LOCAL_MACHINE
             .open(r"SOFTWARE\Microsoft\Provisioning\Diagnostics\AutoPilot")
