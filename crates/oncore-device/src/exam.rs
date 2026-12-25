@@ -147,6 +147,7 @@ pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(PartId, Duration)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Disk as Row;
     use PartId::*;
 
     fn secs(minutes: u32, parts: &[PartId]) -> Vec<(PartId, u64)> {
@@ -195,13 +196,13 @@ mod tests {
     #[test]
     fn disk_kinds() {
         let kind = |bus: &str, media: &str| {
-            DiskKind::of(&Disk { bus_type: Some(bus.into()), media_type: Some(media.into()), ..Default::default() })
+            DiskKind::of(&Row { bus_type: Some(bus.into()), media_type: Some(media.into()), ..Default::default() })
         };
         assert_eq!(kind("NVMe", "SSD"), DiskKind::Nvme);
         assert_eq!(kind("SATA", "SSD"), DiskKind::Sata);
         assert_eq!(kind("SATA", "HDD"), DiskKind::Hdd);
         assert_eq!(kind("RAID", "SSD"), DiskKind::Other, "ممكن يكون NVMe ورا RAID");
         assert_eq!(kind("MMC", "SSD"), DiskKind::Other);
-        assert_eq!(DiskKind::of(&Disk::default()), DiskKind::Other);
+        assert_eq!(DiskKind::of(&Row::default()), DiskKind::Other);
     }
 }

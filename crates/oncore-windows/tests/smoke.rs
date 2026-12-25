@@ -3,7 +3,10 @@
 use oncore_device::health::Health;
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
 use oncore_windows::{disks, live::LiveReader, screens, specs, speed};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{
+    atomic::{AtomicBool, Ordering::Relaxed},
+    Mutex,
+};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -61,6 +64,7 @@ fn live_numbers_make_sense() {
 
 #[test]
 fn speed_is_quick_and_real() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let start = Instant::now();
     let s = speed::measure(false, false, false);
     println!("{s:?} {:?}", start.elapsed());
@@ -68,8 +72,12 @@ fn speed_is_quick_and_real() {
     assert!(s.cpu_single.unwrap() > 0 && s.cpu_multi.unwrap() > 0 && s.ram_gbps.unwrap() > 0.0);
 }
 
+/// حمل واحد كل مرة، وإلا الوقت ما بيعود إله معنى
+static ALONE: Mutex<()> = Mutex::new(());
+
 /// بيشغّل حمل لثواني، وبيتأكد إنه وقف بوقته
 fn timed<T: std::fmt::Debug>(secs: u64, run: impl FnOnce(&Ctl) -> T) -> T {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let (stop, start) = (AtomicBool::new(false), Instant::now());
     let out = run(&Ctl::new(&stop, Duration::from_secs(secs)));
     println!("{out:?}");
@@ -114,6 +122,7 @@ fn battery_without_a_battery_is_not_tested() {
 
 #[test]
 fn stop_is_quick() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let stop = AtomicBool::new(false);
     std::thread::scope(|s| {
         s.spawn(|| {
