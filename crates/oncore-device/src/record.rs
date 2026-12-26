@@ -18,8 +18,11 @@ pub enum About {
 
 impl About {
     /// لسا قدامنا؟ شاشة انفصلت ممكن اللي بعدها من نفس الموديل، بس هي شاشة ثانية
-    pub fn plugged(&self, _monitors: &[Monitor]) -> bool {
-        true
+    pub fn plugged(&self, monitors: &[Monitor]) -> bool {
+        match self {
+            About::Machine => true,
+            About::Monitor(model) => monitors.iter().any(|m| matches!(m.part(), PartId::Monitor(n) if n == *model)),
+        }
     }
 }
 

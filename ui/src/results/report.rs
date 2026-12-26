@@ -60,14 +60,14 @@ fn Paper(r: Record) -> impl IntoView {
     };
     let facts: Vec<(&str, String)> = [
         Some((T.col_date, ltr(&r.saved))),
-        Some((T.note, r.note.clone())).filter(|n| !n.1.is_empty()),
+        Some((T.col_note, r.note.clone())).filter(|n| !n.1.is_empty()),
         r.serial().map(|n| (T.col_serial, ltr(n))),
         s.machine.ready().and_then(|m| m.windows.caption.as_deref().map(|c| (T.col_windows, ltr(c.replace("Microsoft ", ""))))),
     ]
     .into_iter()
     .flatten()
     .collect();
-    let parts = specs(s).into_iter().map(|(card, title, details)| {
+    let parts = specs(&r).into_iter().map(|(card, title, details)| {
         let outcome = card.part(s).and_then(|p| s.exam.result(&p).cloned());
         let scored = !matches!(card, Card::Net);
         let score = scored.then(|| outcome.as_ref().map_or_else(|| (Tone::Quiet, T.untested.into()), |o| mark(&o.score)));
@@ -88,7 +88,7 @@ fn Paper(r: Record) -> impl IntoView {
             let why = outcome.filter(|_| tone != Tone::Good).map(reasons);
             view! { <li><span>{name(&p, s)}</span><b class=format!("n grade {}", tone.class())>{text}</b>{why.map(|w| view! { <span class="soft">{w}</span> })}</li> }
         }).collect_view();
-        view! { <h2>{T.hand}</h2><ul class="checks">{rows}</ul> }
+        view! { <h2>{T.hand_checks}</h2><ul class="checks">{rows}</ul> }
     });
     let bad = troubles(s);
     view! {

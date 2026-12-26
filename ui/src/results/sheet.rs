@@ -128,11 +128,11 @@ fn monitor(r: &Record) -> Option<Vec<Cell>> {
 pub fn sheets(all: &[Saved]) -> Vec<Sheet> {
     let head = |names: &[&str]| names.iter().map(text).collect::<Vec<_>>();
     let mut machines = vec![head(&[
-        T.col_date, T.note, T.col_device, T.col_serial, T.col_windows, T.col_locked, T.cpu, T.col_ram, T.disk, T.col_gpus, T.col_battery, T.average,
+        T.col_date, T.col_note, T.col_device, T.col_serial, T.col_windows, T.col_locked, T.cpu, T.col_ram, T.disk, T.col_gpus, T.col_battery, T.average,
     ])];
     machines[0].extend(mark_names().iter().map(|n| text(fill(T.col_mark, &[n]))));
     machines[0].extend(head(&[T.col_troubles, T.advice, T.col_demo]));
-    let mut monitors = vec![head(&[T.col_date, T.note, T.screen_out, T.col_inches, T.col_year, T.col_now, T.col_best, T.score, T.col_why, T.col_demo])];
+    let mut monitors = vec![head(&[T.col_date, T.col_note, T.screen_out, T.col_inches, T.col_year, T.col_now, T.col_best, T.score, T.col_why, T.col_demo])];
     for s in all {
         match s.record.about {
             About::Machine => machines.push(machine(&s.record)),

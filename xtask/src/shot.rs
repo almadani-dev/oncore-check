@@ -120,7 +120,19 @@ fn wait_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> Res<T> {
     Err(format!("{what}: ما صار خلال 30 ثانية").into())
 }
 
-const LEAVE_GUIDE: &str = "document.querySelector('.guide .acts .ghost')?.click()";
+const LEAVE: &str = "document.querySelector('.guide .acts .ghost, #back')?.click()";
+
+/// بيكبس زر بيطلّع ملف، وبيستنّى لحد ما يقول وين انحفظ
+fn file(p: &mut Page, button: &str) -> Res {
+    p.wait(button, &format!("document.getElementById('{button}')?.disabled === false"))?;
+    p.click(button)?;
+    p.wait(button, "!!document.querySelector('.said .note')")?;
+    if p.eval("!!document.querySelector('.said .bad')")? == true {
+        let said = p.eval("document.querySelector('.said').innerText")?;
+        p.errors.push(format!("{button}: {said}"));
+    }
+    Ok(())
+}
 
 /// نافذة فحص الشاشة: بتفتح لحالها، بتغطّي الشاشة كلها، وبتتسكّر بـ Esc
 fn screen_test(p: &mut Page, dir: &Path) -> Res {
@@ -154,21 +166,28 @@ pub fn run(dir: &Path) -> Res {
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if demo { &["home", "running", "done", "keyboard", "speakers", "ports", "cpu"] } else { &["real"] };
+    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu"] } else { &["real"] };
     for page in pages {
         // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
         let (click, shown) = match *page {
             "running" => ("exam-all", ".exam.running"),
             "done" => ("", ".avg"),
+            "results" => {
+                file(&mut p, "save-pdf")?;
+                ("results", ".saved li")
+            }
             "keyboard" => ("hand-Keyboard", ".board"),
             "speakers" => ("hand-Speakers", ".guide .card"),
             "ports" => ("hand-Ports", ".stepper"),
             "cpu" => ("card-Cpu", ".mark"),
             _ => ("", "main"),
         };
-        p.eval(LEAVE_GUIDE)?;
+        p.eval(LEAVE)?;
         p.click(click)?;
         p.wait(page, &format!("!!document.querySelector('{shown}')"))?;
+        if *page == "results" {
+            file(&mut p, "excel")?;
+        }
         for theme in if demo { &["dark", "light"][..] } else { &["dark"] } {
             p.send(
                 "Emulation.setEmulatedMedia",
@@ -196,6 +215,8 @@ pub fn run(dir: &Path) -> Res {
     if demo {
         screen_test(&mut p, dir)?;
         count += 1;
+    } else {
+        file(&mut p, "save-pdf")?;
     }
     if !p.errors.is_empty() {
         return Err(p.errors.join("\n").into());

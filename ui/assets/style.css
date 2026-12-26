@@ -245,8 +245,9 @@ progress:indeterminate{background:linear-gradient(90deg,transparent,var(--acc),t
 .versus .section th{padding-top:22px;font-weight:700}
 .versus td b{color:var(--s)}
 .change{margin-inline-start:10px;color:var(--s);font-size:14px}
-.veil{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;background:rgba(1,16,42,.6)}
-.veil .card{width:min(100%,520px)}
+dialog.card{margin:auto;color:inherit;width:min(100% - 40px,520px)}
+dialog.card:not([open]){display:none}
+dialog::backdrop{background:rgba(1,16,42,.6)}
 
 /* ورقة الزبون: دايماً فاتحة، ومقاس A4 */
 html:has(.report){color-scheme:light;background:#fff;scrollbar-gutter:auto}

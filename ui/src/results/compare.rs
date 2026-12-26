@@ -21,7 +21,7 @@ pub fn ComparePage(a: Record, b: Record, back: Callback<()>) -> impl IntoView {
             (name(&p.part, &known.snapshot), points(p.a), points(p.b), p.a.zip(p.b).map(|(a, b)| i16::from(b) - i16::from(a)))
         })
         .collect::<Vec<_>>();
-    let (left, right) = (specs(&a.snapshot), specs(&b.snapshot));
+    let (left, right) = (specs(&a), specs(&b));
     let mut cards: Vec<_> = left.iter().chain(&right).map(|s| s.0).collect();
     cards.sort_by_key(|c| format!("{c:?}"));
     cards.dedup();

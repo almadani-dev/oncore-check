@@ -295,13 +295,14 @@ fn Root() -> impl IntoView {
     let app = App::new();
     spawn_local(follow_snapshot(app));
     spawn_local(follow_live(app));
+    let back = move || if app.results.get_untracked() { app.results.set(false) } else { app.close() };
     window_event_listener(leptos::ev::keydown, move |e| {
-        if e.key() == "Escape" {
+        let asking = app.now.with_untracked(|l| l.as_ref().is_some_and(|l| l.closing));
+        if e.key() == "Escape" && !asking {
             match app.guide.get_untracked() {
                 Some(g) if g.owns_escape() => {}
                 Some(_) => app.guide.set(None),
-                None if app.results.get_untracked() => app.results.set(false),
-                None => app.close(),
+                None => back(),
             }
         }
     });
@@ -309,7 +310,7 @@ fn Root() -> impl IntoView {
     window_event_listener(leptos::ev::mouseup, move |e| {
         if e.button() == 3 {
             e.prevent_default();
-            app.close();
+            back();
         }
     });
     // الشاشة اللي انفصلت بتسكّر صفحتها

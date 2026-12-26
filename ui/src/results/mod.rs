@@ -218,19 +218,25 @@ pub fn title(r: &Record) -> String {
     }
 }
 
-/// علامة النتيجة كلها. بدون فحص ما في كلمة
+/// علامة النتيجة كلها. بدون فحص ما في كلمة، وقطعة خربانة ما بتتخبّى ورا معدل عالي
 pub fn grade(r: &Record) -> (Tone, String) {
-    r.average().map_or_else(
-        || (Tone::Quiet, T.untested.into()),
-        |p| mark(&oncore_device::score::Score { points: Some(p), ..Default::default() }),
-    )
+    match r.average() {
+        None => (Tone::Quiet, T.untested.into()),
+        Some(p) if !troubles(&r.snapshot).is_empty() => (Tone::Bad, format!("{} {}", ltr(p), T.bad)),
+        points => mark(&oncore_device::score::Score { points, ..Default::default() }),
+    }
 }
 
 /// بطاقات فيها مواصفات قطعة: العنوان والتفاصيل
-pub fn specs(s: &Snapshot) -> Vec<(Card, String, String)> {
+pub fn specs(r: &Record) -> Vec<(Card, String, String)> {
+    let s = &r.snapshot;
     list(s)
         .into_iter()
-        .filter(|c| !matches!(c, Card::Machine | Card::Others))
+        .filter(|c| match c {
+            Card::Machine | Card::Others => false,
+            // تقرير الشاشة ما فيه إشي عن اللابتوب
+            c => r.about == About::Machine || matches!(c, Card::Screen(_)),
+        })
         .map(|c| {
             let f = c.face(s, None);
             let mut lines = f.lines;
@@ -284,21 +290,32 @@ pub fn CloseQuestion(app: App) -> impl IntoView {
         }
         answer(true);
     });
+    // ‏<dialog>: المتصفح بيحبس الكيبورد جواه لحاله
+    let dialog = NodeRef::<leptos::html::Dialog>::new();
+    Effect::new(move |_| {
+        let Some(d) = dialog.get() else { return };
+        if open.get() {
+            failed.set(None);
+            let _ = d.show_modal();
+        } else {
+            d.close();
+        }
+    });
+    let stay = move |e: web_sys::Event| {
+        e.prevent_default();
+        answer(false);
+    };
     view! {
-        <Show when=move || open.get()>
-            <div class="veil" role="dialog" aria-modal="true" aria-label=T.unsaved>
-                <section class="card asks">
-                    <h2>{T.unsaved}</h2>
-                    <p class="soft">{T.unsaved_why}</p>
-                    {move || failed.get().map(|e| view! { <p class="note bad" role="alert"><Icon path=icons::WARN/><span>{e}</span></p> })}
-                    <div class="acts">
-                        <button class="main" autofocus on:click=keep>{T.keep_leave}</button>
-                        <button class="ghost" on:click=move |_| answer(true)>{T.just_leave}</button>
-                        <button class="ghost" on:click=move |_| answer(false)>{T.stay}</button>
-                    </div>
-                </section>
+        <dialog class="card asks" node_ref=dialog aria-label=T.unsaved on:cancel=stay>
+            <h2>{T.unsaved}</h2>
+            <p class="soft">{T.unsaved_why}</p>
+            {move || failed.get().map(|e| view! { <p class="note bad" role="alert"><Icon path=icons::WARN/><span>{e}</span></p> })}
+            <div class="acts">
+                <button class="main" autofocus on:click=keep>{T.keep_leave}</button>
+                <button class="ghost" on:click=move |_| answer(true)>{T.just_leave}</button>
+                <button class="ghost" on:click=move |_| answer(false)>{T.stay}</button>
             </div>
-        </Show>
+        </dialog>
     }
 }
 

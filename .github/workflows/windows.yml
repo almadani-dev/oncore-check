@@ -60,6 +60,10 @@ jobs:
             ./target/release/oncore-check.exe $args 2>> out/shots.txt & app=$!
             cargo xtask shot out >> out/shots.txt 2>&1 || { ok=1; break; }
             kill $app; wait $app 2>/dev/null || true; SHOT_PORT=$((SHOT_PORT + 1))
+            # التقرير والجدول التجريبيين بس. نتيجة الـ runner نفسه ما بتطلع من هون
+            made=target/release/oncore-check-results
+            if [ -n "$args" ]; then cp $made/*.pdf out/demo.pdf && cp $made/*.xlsx out/demo.xlsx || ok=1; fi
+            rm -rf $made
           done
           if [ $ok = 1 ]; then
             { echo "--- تشخيص"; kill -0 $app 2>&1 && echo "البرنامج شغال" || echo "البرنامج سكّر"

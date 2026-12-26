@@ -225,6 +225,7 @@ fn demo_live(tick: u32, s: &Snapshot) -> Live {
     let total = s.ram.ready().map(Ram::total_bytes).unwrap_or_default();
     let list = |p: Option<&str>| p.unwrap_or_default().to_string();
     Live {
+        closing: false,
         rev: 0,
         exam: None,
         cpu_pct: Some(wave(22.0, 12.0, 0.45)),
