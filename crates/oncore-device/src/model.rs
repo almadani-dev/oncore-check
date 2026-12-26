@@ -197,6 +197,9 @@ pub struct Monitor {
     pub connection: Option<u32>,
     pub current: Option<Mode>,
     pub best: Option<Mode>,
+    /// مكانها على سطح المكتب
+    pub left: i32,
+    pub top: i32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

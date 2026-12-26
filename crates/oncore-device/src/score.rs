@@ -119,7 +119,25 @@ pub fn score(m: &Measured) -> Score {
         Measured::Ram(r) => ram(r),
         Measured::Cpu(c) => cpu(c),
         Measured::Gpu(g) => gpu(g),
-        _ => Score::default(),
+        Measured::Screen(s) => screen(s),
+        Measured::Keyboard(k) => keyboard(k),
+        Measured::Touchpad(t) => touchpad(t),
+        Measured::Touch(t) => found(if t.missed == 0 { vec![] } else { vec![(40, Reason::TouchDead { missed: t.missed, cells: t.cells })] }),
+        Measured::Speakers(s) => speakers(s),
+        Measured::Mic(s) => found(match s {
+            Sound::Clear => vec![],
+            Sound::Weak => vec![(60, Reason::SoundWeak)],
+            Sound::Silent => vec![(BROKEN, Reason::SoundSilent)],
+        }),
+        Measured::Camera(p) => found(match p {
+            Picture::Clear => vec![],
+            Picture::Marks => vec![(40, Reason::PictureMarks)],
+            Picture::Black => vec![(BROKEN, Reason::PictureBlack)],
+        }),
+        Measured::Wifi(w) => wifi(w),
+        Measured::Bluetooth(b) if b.found == 0 => unscored(Reason::BluetoothAlone),
+        Measured::Bluetooth(b) => found(vec![(100, Reason::BluetoothFound(b.found))]),
+        Measured::Ports(p) => ports(p),
     }
 }
 
@@ -242,6 +260,96 @@ fn gpu(g: &GpuRun) -> Score {
         unless_on_battery(points, g.on_battery, &mut reasons)
     };
     Score { points, class: class(g.gflops, 1000.0, 2500.0).filter(|_| g.gflops > 0.0), reasons }
+}
+
+/// كل عيب ومعه أعلى علامة بيسمح فيها، والأوطى بيغلب. بدون عيوب: كله تمام
+fn found(faults: Vec<(u8, Reason)>) -> Score {
+    let points = faults.iter().map(|f| f.0).min().unwrap_or(100);
+    let reasons = if faults.is_empty() { vec![Reason::AllGood] } else { faults.into_iter().map(|f| f.1).collect() };
+    Score { points: Some(points), class: None, reasons }
+}
+
+fn unscored(why: Reason) -> Score {
+    Score { reasons: vec![why], ..Default::default() }
+}
+
+fn keyboard(k: &KeyboardRun) -> Score {
+    if k.pressed == 0 {
+        return Score::default();
+    }
+    let points = 60u8.saturating_sub((k.dead.len() as u8).saturating_sub(1).saturating_mul(10)).max(BROKEN);
+    found(if k.dead.is_empty() { vec![] } else { vec![(points, Reason::KeysDead(k.dead.clone()))] })
+}
+
+fn touchpad(t: &TouchpadRun) -> Score {
+    use Gesture::*;
+    let all = [(t.moved, Move, BROKEN), (t.left, Left, 40), (t.right, Right, 40), (t.drag, Drag, 70), (t.scroll, Scroll, 70)];
+    let missing: Vec<_> = all.into_iter().filter(|(works, ..)| !works).collect();
+    let points = missing.iter().map(|m| m.2).min();
+    found(points.map(|p| (p, Reason::Missing(missing.into_iter().map(|m| m.1).collect()))).into_iter().collect())
+}
+
+fn speakers(s: &SpeakersRun) -> Score {
+    let mut faults = vec![];
+    if !(s.left && s.right) {
+        let points = if s.left || s.right { 40 } else { BROKEN };
+        faults.push((points, Reason::SpeakerSilent { left: !s.left, right: !s.right }));
+    }
+    if s.rattle {
+        faults.push((60, Reason::SpeakerRattle));
+    }
+    found(faults)
+}
+
+fn wifi(w: &WifiRun) -> Score {
+    if w.sent == 0 {
+        return unscored(Reason::NotConnected);
+    }
+    let points = match w.lost * 100 {
+        0 => 100,
+        l if l <= w.sent * 10 => 70,
+        _ => 40,
+    };
+    let mut all = vec![(points, Reason::Lost { lost: w.lost, sent: w.sent })];
+    all.extend(w.avg_ms.map(|ms| (100, Reason::RouterReply(ms))));
+    all.extend(w.signal_bars.map(|b| (100, Reason::Signal(b))));
+    found(all)
+}
+
+fn ports(p: &PortsRun) -> Score {
+    if p.worked + p.failed == 0 {
+        return Score::default();
+    }
+    let mut all = vec![(100, Reason::PortsWork(p.worked))];
+    if p.failed > 0 {
+        all.push((if p.failed == 1 { 50 } else { 30 }, Reason::PortsFailed(p.failed)));
+    }
+    found(all)
+}
+
+fn screen(s: &ScreenRun) -> Score {
+    let dead = match s.dead_pixels {
+        0 => 100,
+        1..=2 => 70,
+        3..=5 => 50,
+        _ => 30,
+    };
+    let mut score = found(
+        [
+            (s.broken, 20, Reason::ScreenBroken),
+            (s.dead_pixels > 0, dead, Reason::DeadPixels(s.dead_pixels)),
+            (s.uneven, 60, Reason::Uneven),
+            (s.bleed == Bleed::Clear, 60, Reason::BleedClear),
+            (s.bleed == Bleed::Slight, 90, Reason::BleedSlight),
+            (s.ghosting, 100, Reason::Ghosting),
+        ]
+        .into_iter()
+        .filter(|(has, ..)| *has)
+        .map(|(_, points, why)| (points, why))
+        .collect(),
+    );
+    score.reasons.extend(s.hz.map(Reason::RefreshRate));
+    score
 }
 
 /// معدل عادي للي أخدوا علامة بس
@@ -447,7 +555,7 @@ mod tests {
 
     #[test]
     fn radios_and_ports() {
-        let wifi = |sent, lost| score(&Measured::Wifi(WifiRun { sent, lost, avg_ms: Some(3.0), signal_pct: Some(80) }));
+        let wifi = |sent, lost| score(&Measured::Wifi(WifiRun { sent, lost, avg_ms: Some(3.0), signal_bars: Some(4) }));
         for (lost, want) in [(0, 100), (1, 70), (4, 70), (5, 40), (40, 40)] {
             assert_eq!(wifi(40, lost).points, Some(want), "{lost}");
         }

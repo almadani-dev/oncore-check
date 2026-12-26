@@ -2,7 +2,7 @@
 #![cfg(windows)]
 use oncore_device::health::Health;
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
-use oncore_windows::{disks, live::LiveReader, screens, specs, speed};
+use oncore_windows::{disks, live::LiveReader, ports, radio, screens, specs, speed};
 use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
     Mutex,
@@ -147,4 +147,18 @@ fn stop_is_quick() {
         let _ = ram::run(&Ctl::new(&stop, Duration::from_secs(60)), 0);
         assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
     });
+}
+
+/// بالـ runner ما في راديو: لازم يقولوا هيك بسرعة، بدون ما يعلقوا
+#[test]
+fn radios_and_ports_answer_quickly() {
+    let (stop, start) = (AtomicBool::new(false), Instant::now());
+    let ctl = || Ctl::new(&stop, Duration::from_secs(2));
+    let (wifi, bluetooth, usb) = (radio::wifi(&ctl()), radio::bluetooth(&ctl()), ports::read());
+    println!("{wifi:?} {bluetooth:?} {usb:?}");
+    assert!(start.elapsed() < Duration::from_secs(9), "{:?}", start.elapsed());
+    let wifi = wifi.unwrap();
+    assert!(wifi.lost <= wifi.sent);
+    assert!(bluetooth.is_ok());
+    assert!(usb.unwrap().iter().all(|u| u.path.contains("#USB(")));
 }

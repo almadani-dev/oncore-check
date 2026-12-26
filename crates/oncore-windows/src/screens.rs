@@ -30,17 +30,16 @@ pub fn signature() -> Vec<(u32, i32, u32, u32, u32, u32)> {
     paths
         .iter()
         .map(|p| {
-            let (w, h) = size(p, &modes).unwrap_or_default();
+            let (w, h) = source(p, &modes).map(|s| (s.width, s.height)).unwrap_or_default();
             let t = &p.targetInfo;
             (t.adapterId.LowPart, t.adapterId.HighPart, t.id, w, h, t.refreshRate.Numerator / t.refreshRate.Denominator.max(1))
         })
         .collect()
 }
 
-fn size(p: &DISPLAYCONFIG_PATH_INFO, modes: &[DISPLAYCONFIG_MODE_INFO]) -> Option<(u32, u32)> {
+fn source(p: &DISPLAYCONFIG_PATH_INFO, modes: &[DISPLAYCONFIG_MODE_INFO]) -> Option<DISPLAYCONFIG_SOURCE_MODE> {
     let m = modes.get(unsafe { p.sourceInfo.Anonymous.modeInfoIdx } as usize)?;
-    let source = unsafe { m.Anonymous.sourceMode };
-    (m.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE).then_some((source.width, source.height))
+    (m.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE).then_some(unsafe { m.Anonymous.sourceMode })
 }
 
 pub fn read() -> Res<Vec<Monitor>> {
@@ -57,27 +56,30 @@ fn monitor(p: &DISPLAYCONFIG_PATH_INFO, modes: &[DISPLAYCONFIG_MODE_INFO]) -> Mo
     target.header.size = size_of_val(&target) as u32;
     target.header.adapterId = t.adapterId;
     target.header.id = t.id;
-    let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
-    source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
-    source.header.size = size_of_val(&source) as u32;
-    source.header.adapterId = p.sourceInfo.adapterId;
-    source.header.id = p.sourceInfo.id;
+    let mut device = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+    device.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+    device.header.size = size_of_val(&device) as u32;
+    device.header.adapterId = p.sourceInfo.adapterId;
+    device.header.id = p.sourceInfo.id;
     let (has_target, has_source) = unsafe {
-        (DisplayConfigGetDeviceInfo(&mut target.header) == 0, DisplayConfigGetDeviceInfo(&mut source.header) == 0)
+        (DisplayConfigGetDeviceInfo(&mut target.header) == 0, DisplayConfigGetDeviceInfo(&mut device.header) == 0)
     };
     let card = has_target.then(|| raw_edid(&from_wide(&target.monitorDevicePath))).flatten().and_then(|b| edid::parse(&b));
     let friendly = has_target.then(|| clean(&from_wide(&target.monitorFriendlyDeviceName))).flatten();
     let rate = t.refreshRate;
-    let current = size(p, modes).map(|(width, height)| Mode {
-        width,
-        height,
+    let place = source(p, modes);
+    let current = place.map(|s| Mode {
+        width: s.width,
+        height: s.height,
         hz: if rate.Denominator > 0 { rate.Numerator as f64 / rate.Denominator as f64 } else { 0.0 },
     });
     let native = card.as_ref().and_then(|c| c.native).map(|m| (m.width, m.height));
     let mut m = Monitor {
         connection: Some(t.outputTechnology.0 as u32),
         current,
-        best: has_source.then(|| best_mode(&source.viewGdiDeviceName, native)).flatten(),
+        left: place.map_or(0, |s| s.position.x),
+        top: place.map_or(0, |s| s.position.y),
+        best: has_source.then(|| best_mode(&device.viewGdiDeviceName, native)).flatten(),
         ..Default::default()
     };
     if let Some(c) = card {

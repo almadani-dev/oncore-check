@@ -1,7 +1,7 @@
 //! الفحص بإيد المستخدم وعينه: شو بينقاس، وترتيب الخطوات.
 use crate::{
     exam::{Exam, Measured, PartId},
-    model::{Monitor, Net, Snapshot},
+    model::{Monitor, Net, Section, Snapshot},
     score::Score,
 };
 use serde::{Deserialize, Serialize};
@@ -84,7 +84,8 @@ pub struct WifiRun {
     pub sent: u32,
     pub lost: u32,
     pub avg_ms: Option<f64>,
-    pub signal_pct: Option<u8>,
+    /// من 5
+    pub signal_bars: Option<u8>,
 }
 
 /// العدد بس، بدون أسماء
@@ -104,32 +105,71 @@ pub struct PortsRun {
 impl Monitor {
     /// شاشة اللابتوب قطعة منه، والخارجية بتنعرف بموديلها
     pub fn part(&self) -> PartId {
-        todo!()
+        if self.internal() {
+            return PartId::Panel;
+        }
+        let model: Vec<&str> = [&self.manufacturer, &self.product].into_iter().flatten().map(String::as_str).collect();
+        PartId::Monitor(if model.is_empty() { self.name.clone().unwrap_or_default() } else { model.join(" ") })
     }
 }
 
 impl Measured {
-    /// القياس من نفس نوع القطعة؟ الواجهة بتبعتهم مع بعض
+    /// قياس يدوي ولنفس القطعة؟ الواجهة بتبعتهم مع بعض
     pub fn fits(&self, part: &PartId) -> bool {
-        todo!()
+        matches!(
+            (self, part),
+            (Self::Screen(_), PartId::Panel | PartId::Monitor(_))
+                | (Self::Keyboard(_), PartId::Keyboard)
+                | (Self::Touchpad(_), PartId::Touchpad)
+                | (Self::Touch(_), PartId::Touch)
+                | (Self::Speakers(_), PartId::Speakers)
+                | (Self::Mic(_), PartId::Mic)
+                | (Self::Camera(_), PartId::Camera)
+                | (Self::Wifi(_), PartId::Wifi)
+                | (Self::Bluetooth(_), PartId::Bluetooth)
+                | (Self::Ports(_), PartId::Ports)
+        )
     }
 }
 
 impl Exam {
     /// علامات الجهاز نفسه: الشاشة الخارجية إلها علامة لحالها
     pub fn own(&self) -> Vec<Score> {
-        todo!()
+        self.results.iter().filter(|(p, _)| !matches!(p, PartId::Monitor(_))).map(|(_, o)| o.score.clone()).collect()
     }
 
     /// شاشة خارجية انفصلت: الجاية ممكن تكون غيرها ونفس الموديل، فنتيجتها بتروح معها
     pub fn keep_monitors(&mut self, now: &[Monitor]) {
-        todo!()
+        self.results.retain(|(p, _)| !matches!(p, PartId::Monitor(_)) || now.iter().any(|m| m.part() == *p));
     }
 }
 
 /// شو بينفحص بالإيد بهالجهاز، بالترتيب. `touch`: الشاشة لمس
 pub fn steps(s: &Snapshot, touch: bool) -> Vec<PartId> {
-    todo!()
+    use PartId::*;
+    // قسم ما انقرأ: بنعرض الفحص، والمستخدم بيتخطّاه
+    fn maybe<T>(section: &Section<T>, has: impl FnOnce(&T) -> bool) -> bool {
+        section.ready().is_none_or(has)
+    }
+    let device = |class: &str| maybe(&s.others, |o| o.devices.get(class).is_some_and(|v| !v.is_empty()));
+    let panel = s.monitors.ready().is_some_and(|m| m.iter().any(crate::model::Monitor::internal));
+    let laptop = panel || s.battery.ready().is_some_and(Option::is_some);
+    [
+        (Keyboard, true),
+        (Touchpad, laptop),
+        (Touch, touch),
+        (Panel, panel),
+        (Speakers, true),
+        (Mic, true),
+        (Camera, device("Camera")),
+        (Wifi, maybe(&s.network, |n| n.iter().any(Net::is_wifi))),
+        (Bluetooth, device("Bluetooth")),
+        (Ports, true),
+    ]
+    .into_iter()
+    .filter(|(_, has)| *has)
+    .map(|(p, _)| p)
+    .collect()
 }
 
 #[cfg(test)]

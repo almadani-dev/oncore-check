@@ -1,6 +1,7 @@
 //! خريطة الكيبورد، ومين رد ومين لأ. الأسماء هي `KeyboardEvent.code`: مكان الزر، مهما كانت اللغة.
 use crate::hand::KeyboardRun;
 use std::collections::BTreeSet;
+use Group::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Group {
@@ -21,12 +22,152 @@ pub struct Key {
     pub group: Group,
 }
 
-pub const ROWS: [&[Key]; 6] = [&[]; 6];
-pub const EXTRA: &[Key] = &[];
-pub const PAD: [&[Key]; 5] = [&[]; 5];
+const fn key(code: &'static str, label: &'static str, width: u8, group: Group) -> Key {
+    Key { code, label, width, group }
+}
+
+pub const ROWS: [&[Key]; 6] = [
+    &[
+        key("Escape", "Esc", 4, Main),
+        key("F1", "F1", 4, Main),
+        key("F2", "F2", 4, Main),
+        key("F3", "F3", 4, Main),
+        key("F4", "F4", 4, Main),
+        key("F5", "F5", 4, Main),
+        key("F6", "F6", 4, Main),
+        key("F7", "F7", 4, Main),
+        key("F8", "F8", 4, Main),
+        key("F9", "F9", 4, Main),
+        key("F10", "F10", 4, Main),
+        key("F11", "F11", 4, Main),
+        key("F12", "F12", 4, Main),
+        key("PrintScreen", "PrtSc", 4, Extra),
+        key("Insert", "Ins", 4, Extra),
+        key("Delete", "Del", 4, Main),
+    ],
+    &[
+        key("Backquote", "`", 4, Main),
+        key("Digit1", "1", 4, Main),
+        key("Digit2", "2", 4, Main),
+        key("Digit3", "3", 4, Main),
+        key("Digit4", "4", 4, Main),
+        key("Digit5", "5", 4, Main),
+        key("Digit6", "6", 4, Main),
+        key("Digit7", "7", 4, Main),
+        key("Digit8", "8", 4, Main),
+        key("Digit9", "9", 4, Main),
+        key("Digit0", "0", 4, Main),
+        key("Minus", "-", 4, Main),
+        key("Equal", "=", 4, Main),
+        key("Backspace", "Backspace", 12, Main),
+    ],
+    &[
+        key("Tab", "Tab", 6, Main),
+        key("KeyQ", "Q", 4, Main),
+        key("KeyW", "W", 4, Main),
+        key("KeyE", "E", 4, Main),
+        key("KeyR", "R", 4, Main),
+        key("KeyT", "T", 4, Main),
+        key("KeyY", "Y", 4, Main),
+        key("KeyU", "U", 4, Main),
+        key("KeyI", "I", 4, Main),
+        key("KeyO", "O", 4, Main),
+        key("KeyP", "P", 4, Main),
+        key("BracketLeft", "[", 4, Main),
+        key("BracketRight", "]", 4, Main),
+        key("Backslash", "\\", 10, Main),
+    ],
+    &[
+        key("CapsLock", "Caps", 7, Main),
+        key("KeyA", "A", 4, Main),
+        key("KeyS", "S", 4, Main),
+        key("KeyD", "D", 4, Main),
+        key("KeyF", "F", 4, Main),
+        key("KeyG", "G", 4, Main),
+        key("KeyH", "H", 4, Main),
+        key("KeyJ", "J", 4, Main),
+        key("KeyK", "K", 4, Main),
+        key("KeyL", "L", 4, Main),
+        key("Semicolon", ";", 4, Main),
+        key("Quote", "'", 4, Main),
+        key("Enter", "Enter", 13, Main),
+    ],
+    &[
+        key("ShiftLeft", "Shift", 9, Main),
+        key("KeyZ", "Z", 4, Main),
+        key("KeyX", "X", 4, Main),
+        key("KeyC", "C", 4, Main),
+        key("KeyV", "V", 4, Main),
+        key("KeyB", "B", 4, Main),
+        key("KeyN", "N", 4, Main),
+        key("KeyM", "M", 4, Main),
+        key("Comma", ",", 4, Main),
+        key("Period", ".", 4, Main),
+        key("Slash", "/", 4, Main),
+        key("ShiftRight", "Shift", 15, Main),
+    ],
+    &[
+        key("ControlLeft", "Ctrl", 6, Main),
+        key("MetaLeft", "Win", 5, Main),
+        key("AltLeft", "Alt", 5, Main),
+        key("Space", "Space", 22, Main),
+        key("AltRight", "Alt", 5, Main),
+        key("ControlRight", "Ctrl", 5, Main),
+        key("ArrowLeft", "←", 4, Main),
+        key("ArrowUp", "↑", 4, Main),
+        key("ArrowDown", "↓", 4, Main),
+        key("ArrowRight", "→", 4, Main),
+    ],
+];
+
+pub const EXTRA: &[Key] = &[
+    key("IntlBackslash", "< >", 4, Extra),
+    key("MetaRight", "Win", 4, Extra),
+    key("ContextMenu", "Menu", 4, Extra),
+    key("Home", "Home", 4, Extra),
+    key("End", "End", 4, Extra),
+    key("PageUp", "PgUp", 4, Extra),
+    key("PageDown", "PgDn", 4, Extra),
+    key("ScrollLock", "ScrLk", 4, Extra),
+    key("Pause", "Pause", 4, Extra),
+];
+
+pub const PAD: [&[Key]; 5] = [
+    &[
+        key("NumLock", "Num", 4, Pad),
+        key("NumpadDivide", "/", 4, Pad),
+        key("NumpadMultiply", "*", 4, Pad),
+        key("NumpadSubtract", "-", 4, Pad),
+    ],
+    &[
+        key("Numpad7", "7", 4, Pad),
+        key("Numpad8", "8", 4, Pad),
+        key("Numpad9", "9", 4, Pad),
+        key("NumpadAdd", "+", 4, Pad),
+    ],
+    &[
+        key("Numpad4", "4", 4, Pad),
+        key("Numpad5", "5", 4, Pad),
+        key("Numpad6", "6", 4, Pad),
+    ],
+    &[
+        key("Numpad1", "1", 4, Pad),
+        key("Numpad2", "2", 4, Pad),
+        key("Numpad3", "3", 4, Pad),
+        key("NumpadEnter", "Enter", 4, Pad),
+    ],
+    &[
+        key("Numpad0", "0", 8, Pad),
+        key("NumpadDecimal", ".", 4, Pad),
+    ],
+];
 
 pub fn all() -> impl Iterator<Item = &'static Key> {
     ROWS.into_iter().chain([EXTRA]).chain(PAD).flatten()
+}
+
+fn known(code: &str) -> Option<&'static str> {
+    all().find(|k| k.code == code).map(|k| k.code)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,21 +189,36 @@ pub struct Keys {
 
 impl Keys {
     pub fn press(&mut self, code: &str) {
-        todo!()
+        self.pressed.extend(known(code));
     }
 
     /// كبسة بالماوس على زر: «مش موجود بجهازي»، أو العكس
     pub fn flip(&mut self, code: &str) {
-        todo!()
+        if let Some(c) = known(code) {
+            if !self.flipped.remove(c) {
+                self.flipped.insert(c);
+            }
+        }
     }
 
     pub fn look(&self, key: &Key) -> Look {
-        todo!()
+        let usual = match key.group {
+            Main => true,
+            Pad => PAD.into_iter().flatten().any(|k| self.pressed.contains(k.code)),
+            Extra => false,
+        };
+        if self.pressed.contains(key.code) {
+            Look::Pressed
+        } else if usual != self.flipped.contains(key.code) {
+            Look::Silent
+        } else {
+            Look::Absent
+        }
     }
 
     /// أسماء اللي ما ردوا
     pub fn dead(&self) -> Vec<&'static str> {
-        todo!()
+        all().filter(|k| self.look(k) == Look::Silent).map(|k| k.label).collect()
     }
 
     pub fn result(&self) -> KeyboardRun {

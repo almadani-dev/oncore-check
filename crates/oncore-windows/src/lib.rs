@@ -2,6 +2,8 @@
 #![cfg(windows)]
 pub mod disks;
 pub mod live;
+pub mod ports;
+pub mod radio;
 pub mod screens;
 pub mod specs;
 pub mod speed;
