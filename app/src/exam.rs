@@ -45,7 +45,7 @@ impl Control {
 
     /// بطارية شبه فاضية وقطعة عم تنفحص. قبلها دور السؤال عن الشاحن، مش الإيقاف
     fn in_danger(&self, (online, pct): (Option<bool>, Option<f64>)) -> bool {
-        too_low(online, pct) && !self.stop.load(SeqCst)
+        too_low(online, pct) && lock(&self.clock).since.is_some() && !self.stop.load(SeqCst)
     }
 
     fn begin(&self, step: Duration) {
