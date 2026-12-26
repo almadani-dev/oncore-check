@@ -1,6 +1,6 @@
 //! الفحص على الجهاز نفسه: كل قطعة وحملها، والوقت، والشاحن، والإيقاف. الترتيب بـ `oncore_device::sequence`.
 use crate::elevated;
-use crate::reader::{lock, system_disk, within, State};
+use crate::reader::{lock, within, State};
 use oncore_device::{exam::*, health::*, model::*, score::score, sequence::*};
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
 use oncore_windows::{live, speed};
@@ -203,7 +203,7 @@ impl Run<'_> {
         let s = self.state.snapshot();
         let Some(found) = s.disks.ready() else { return vec![] };
         let indexes: Vec<u32> = step.iter().filter_map(|p| if let PartId::Disk(i) = p { Some(*i) } else { None }).collect();
-        let system = system_disk(found).filter(|d| d.index.is_some_and(|i| indexes.contains(&i)));
+        let system = found.system().filter(|d| d.index.is_some_and(|i| indexes.contains(&i)));
         let system_mbps = system.and_then(|d| {
             let rotating = DiskKind::of(d) == DiskKind::Hdd;
             within(SPEED_LIMIT, move || Ok(speed::disk_mbps(rotating))).ready().copied().flatten()

@@ -1,6 +1,11 @@
 //! بيقرأ كل قسم بخيط لحاله، وبيجمعهم بـ `Snapshot` اللي بتعرضه الواجهة.
-use crate::{elevated, exam::Control};
-use oncore_device::{exam::DiskKind, health::Health, model::*};
+use crate::{elevated, exam::Control, results::Report};
+use oncore_device::{
+    exam::{DiskKind, Outcome, PartId},
+    health::Health,
+    model::*,
+    record::About,
+};
 use oncore_windows::{disks, live::LiveReader, screens, specs, speed, Res};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
@@ -22,6 +27,12 @@ pub struct State {
     pub exam: Control,
     /// كم نتيجة بالإيد انحفظت
     pub recorded: AtomicU32,
+    /// نتائج انحفظت بملف
+    pub kept: Mutex<Vec<(PartId, Outcome)>>,
+    /// ملفات هالتشغيلة
+    pub files: Mutex<Vec<(About, PathBuf)>>,
+    pub report: Mutex<Option<Report>>,
+    closing: AtomicBool,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -64,6 +75,10 @@ impl State {
         self.rev.fetch_add(1, SeqCst);
     }
 
+    pub fn closing(&self, asked: bool) {
+        self.closing.store(asked, SeqCst);
+    }
+
     /// قياس السرعة أو سؤال المدير لسا شغال
     pub fn busy(&self) -> bool {
         self.measuring.load(SeqCst) || self.asking.load(SeqCst)
@@ -75,6 +90,7 @@ impl State {
             if snapshot.demo { demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot) } else { self.read_live() };
         live.rev = self.rev.load(SeqCst);
         live.exam = self.exam.progress();
+        live.closing = self.closing.load(SeqCst);
         live
     }
 
@@ -169,7 +185,7 @@ impl State {
         sleep(Duration::from_secs(1));
         let now = self.live();
         let snapshot = self.snapshot();
-        let rotating = snapshot.disks.ready().and_then(system_disk).is_some_and(|d| DiskKind::of(d) == DiskKind::Hdd);
+        let rotating = snapshot.disks.ready().and_then(Disks::system).is_some_and(|d| DiskKind::of(d) == DiskKind::Hdd);
         let (on_battery, busy) = (now.online == Some(false), now.cpu_pct.is_some_and(|p| p > 30.0));
         let value = within(SPEED_LIMIT, move || Ok(speed::measure(rotating, on_battery, busy)));
         self.change(|s| s.speed = value);

@@ -2,10 +2,13 @@
 use crate::cards::*;
 use crate::exam::Verdict;
 use crate::icons::{self, Icon};
+use crate::results::SaveCard;
 use crate::plot::Chart;
 use crate::text::{count, fill, ltr, thousands, T};
 use crate::{call, call_for, App};
 use leptos::prelude::*;
+use oncore_device::exam::PartId;
+use oncore_device::record::About;
 use oncore_device::facts::clean;
 use oncore_device::health::Health;
 use oncore_device::model::*;
@@ -356,6 +359,12 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             </div>
             {notes_view(true)}
             <Verdict card app/>
+            {move || {
+                let Card::Screen(_) = card else { return None };
+                let part = app.snap.with(|s| card.part(s));
+                let Some(PartId::Monitor(model)) = part else { return None };
+                Some(view! { <SaveCard app about=About::Monitor(model)/> })
+            }}
             <Show when=move || needs_admin.get() && !examining.get()>
                 <div class="card ask">
                     <p>{T.read_health_why}</p>

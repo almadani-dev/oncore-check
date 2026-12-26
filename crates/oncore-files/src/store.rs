@@ -57,8 +57,7 @@ impl Store {
     pub fn list(&self) -> Listing {
         let mut l = Listing::default();
         for path in self.files().filter(|p| p.extension().is_some_and(|e| e == "json")) {
-            let record = fs::read(&path).ok().and_then(|t| serde_json::from_slice(&t).ok());
-            match (record, path.file_name().and_then(|n| n.to_str())) {
+            match (read(&path), path.file_name().and_then(|n| n.to_str())) {
                 (Some(record), Some(name)) => l.all.push(Saved { name: name.into(), record }),
                 _ => l.broken += 1,
             }
@@ -75,6 +74,10 @@ impl Store {
     fn files(&self) -> impl Iterator<Item = PathBuf> + '_ {
         self.0.iter().filter_map(|f| fs::read_dir(f).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.is_file())
     }
+}
+
+pub fn read(path: &Path) -> Option<Record> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
 fn text(e: impl std::fmt::Display) -> String {

@@ -5,6 +5,7 @@ mod hand;
 mod icons;
 mod part;
 mod plot;
+mod results;
 mod text;
 
 use cards::{Card, Tone, Track};
@@ -71,6 +72,10 @@ pub struct App {
     pub stopping: RwSignal<bool>,
     /// الفحص بالإيد مفتوح
     pub guide: RwSignal<Option<hand::Guide>>,
+    /// «النتائج المحفوظة» مفتوحة
+    pub results: RwSignal<bool>,
+    /// رقم أو اسم الجهاز
+    pub note: RwSignal<String>,
 }
 
 impl App {
@@ -85,6 +90,8 @@ impl App {
             asked: RwSignal::new(false),
             stopping: RwSignal::new(false),
             guide: RwSignal::new(None),
+            results: RwSignal::new(false),
+            note: RwSignal::new(String::new()),
         }
     }
 
@@ -205,7 +212,7 @@ fn PartCard(card: Card, app: App) -> impl IntoView {
     }
 }
 
-fn finding(f: &Finding) -> (Tone, String) {
+pub fn finding(f: &Finding) -> (Tone, String) {
     match f {
         Finding::Domain => (Tone::Bad, T.lock_domain.into()),
         Finding::Entra => (Tone::Bad, T.lock_entra.into()),
@@ -267,6 +274,7 @@ fn Home(app: App) -> impl IntoView {
             </div>
         </header>
         <exam::ExamBar app/>
+        <results::AdviceCard app/>
         <LockStrip app/>
         <nav class="grid" aria-label=T.parts>
             <For each=move || app.snap.with(cards::list) key=|c| *c let:card>
@@ -274,6 +282,7 @@ fn Home(app: App) -> impl IntoView {
             </For>
         </nav>
         <hand::HandSection app/>
+        <results::SaveCard app about=oncore_device::record::About::Machine/>
     }
 }
 
@@ -287,6 +296,7 @@ fn Root() -> impl IntoView {
             match app.guide.get_untracked() {
                 Some(g) if g.owns_escape() => {}
                 Some(_) => app.guide.set(None),
+                None if app.results.get_untracked() => app.results.set(false),
                 None => app.close(),
             }
         }
@@ -319,12 +329,14 @@ fn Root() -> impl IntoView {
         </header>
         <Show when=move || demo.get()><p class="demo">{T.demo}</p></Show>
         <main>
-            {move || match (guiding.get(), app.open.get()) {
-                (true, _) => view! { <hand::GuidePage app/> }.into_any(),
-                (_, Some(card)) => view! { <PartPage card app/> }.into_any(),
+            {move || match (guiding.get(), app.results.get(), app.open.get()) {
+                (true, ..) => view! { <hand::GuidePage app/> }.into_any(),
+                (_, true, _) => view! { <results::Pages app/> }.into_any(),
+                (.., Some(card)) => view! { <PartPage card app/> }.into_any(),
                 _ => view! { <Home app/> }.into_any(),
             }}
         </main>
+        <results::CloseQuestion app/>
     }
 }
 
@@ -333,6 +345,8 @@ pub fn start() {
     console_error_panic_hook::set_once();
     if hand::screen::is_test_window() {
         mount_to_body(hand::screen::ScreenTest);
+    } else if results::report::is_report_window() {
+        mount_to_body(results::report::ReportWindow);
     } else {
         mount_to_body(Root);
     }

@@ -25,7 +25,7 @@ fn start(app: App, part: Option<PartId>) {
     call_with(app, "start_exam", Start { minutes: app.minutes.get_untracked(), part });
 }
 
-fn name(part: &PartId, s: &Snapshot) -> String {
+pub fn name(part: &PartId, s: &Snapshot) -> String {
     match crate::cards::list(s).into_iter().find(|c| c.part(s).as_ref() == Some(part)) {
         Some(card) => card.face(s, None).title,
         None => hand::face(part).0.into(),
@@ -67,7 +67,7 @@ pub fn testing(part: &PartId, s: &Snapshot) -> bool {
     s.exam.running.as_ref().is_some_and(|r| r.parts.contains(part))
 }
 
-fn reason(r: &Reason) -> (Tone, String) {
+pub fn reason(r: &Reason) -> (Tone, String) {
     use Tone::*;
     let places = |n: u64| count(n, &T.places);
     match r {

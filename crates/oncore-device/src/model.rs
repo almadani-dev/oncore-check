@@ -408,6 +408,8 @@ pub struct Live {
     pub net: Vec<NetLive>,
     /// فاضي إذا ما في فحص شغال
     pub exam: Option<Progress>,
+    /// بدّه يسكّر، وفي نتيجة ما انحفظت
+    pub closing: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

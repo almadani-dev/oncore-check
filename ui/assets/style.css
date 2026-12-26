@@ -218,6 +218,68 @@ progress:indeterminate{background:linear-gradient(90deg,transparent,var(--acc),t
 .questions{min-height:100vh;display:grid;place-items:center;padding:24px}
 .questions .card{width:min(100%,640px)}
 
+/* النتائج */
+.results{display:flex;flex-wrap:wrap;align-items:end;gap:14px 28px;margin-top:30px}
+.results .say{flex:1 1 300px;display:grid;gap:4px;align-self:center}
+.results .say b{font-size:18px}
+.field{display:grid;gap:4px;flex:0 1 250px}
+.field span{font-size:14px;color:var(--soft)}
+.field input{font:inherit;color:inherit;min-height:44px;width:100%;padding:0 14px;border-radius:12px;border:1px solid var(--edge);background:var(--up)}
+.field input:focus-visible{outline:3px solid var(--acc-ink);outline-offset:2px}
+.said{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.said:empty{display:none}
+.advice{display:grid;gap:10px}
+.grade{color:var(--s)}
+.saved{list-style:none;padding:0;display:grid;gap:10px}
+.saved li{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px 16px}
+.saved li.picked{border-color:var(--acc-ink);box-shadow:inset 0 0 0 1px var(--acc-ink)}
+.pick{flex:1 1 300px;display:flex;align-items:center;gap:14px;min-height:44px;cursor:pointer}
+.pick input{width:22px;height:22px;flex:none;accent-color:var(--acc-ink)}
+.pick>span{display:grid}
+.versus{overflow-x:auto}
+.versus table{width:100%;border-collapse:collapse;text-align:start}
+.versus th,.versus td{padding:10px 8px;border-bottom:1px solid var(--edge);text-align:start;vertical-align:top;font-weight:400}
+.versus thead th>*{display:block}
+.versus tbody th{width:26%}
+.versus tbody tr:last-child>*{border-bottom:0}
+.versus .section th{padding-top:22px;font-weight:700}
+.versus td b{color:var(--s)}
+.change{margin-inline-start:10px;color:var(--s);font-size:14px}
+.veil{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;background:rgba(1,16,42,.6)}
+.veil .card{width:min(100%,520px)}
+
+/* ورقة الزبون: دايماً فاتحة، ومقاس A4 */
+html:has(.report){color-scheme:light;background:#fff;scrollbar-gutter:auto}
+body:has(.report)::before,body:has(.report)::after{display:none}
+.report{font-size:12.5px;line-height:1.5;color:#011739;display:grid;gap:12px;max-width:760px;margin-inline:auto}
+.report header{display:flex;justify-content:space-between;align-items:center;gap:20px;border-bottom:3px solid var(--acc);padding-bottom:10px}
+.report header img{width:120px;height:auto}
+.report header p{font-size:16px}
+.report h1{font-size:23px}
+.report h2{font-size:14.5px;margin-top:4px;break-after:avoid}
+.report .fake{padding:4px 12px;border-radius:8px;background:#fff3dc;color:#8a5200;font-weight:700;text-align:center}
+.top-line{display:flex;gap:24px;align-items:center}
+.total{flex:none;display:grid;padding:10px 20px;border-radius:14px;background:#eef3f9;text-align:center}
+.total b{font-size:26px;line-height:1.3;color:var(--s)}
+.report dl{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+.report dl div{display:flex;gap:8px;border:0;padding:0}
+.report dt{color:var(--soft);flex:none}
+.report dd{font-weight:500;text-align:start}
+.report .i{width:16px;height:16px}
+.report .note{gap:7px}
+.report table{width:100%;border-collapse:collapse}
+.report th,.report td{padding:6px 8px;text-align:start;vertical-align:top;border-bottom:1px solid #d5dee9}
+.report thead th{background:#eef3f9;font-size:11.5px;color:var(--soft);border:0}
+.report tbody th{width:19%;font-weight:700}
+.report td>span{display:block}
+.report td:last-child{width:17%;white-space:nowrap}
+.report tr,.report li{break-inside:avoid}
+.checks{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 22px}
+.checks li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;border-bottom:1px solid #d5dee9;padding:3px 0}
+.checks li>.soft{flex-basis:100%;font-size:11.5px}
+.report .why{gap:3px}
+.report footer{display:flex;justify-content:space-between;gap:20px;border-top:1px solid #d5dee9;padding-top:8px;font-size:11px}
+
 @media(max-width:559px){
   .top{padding:12px 16px}.by{width:74px}
   main{padding:18px 16px 32px}

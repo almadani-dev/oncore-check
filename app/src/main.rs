@@ -4,6 +4,7 @@ mod elevated;
 mod exam;
 mod hand;
 mod reader;
+mod results;
 mod runtime;
 
 use oncore_device::{
@@ -13,7 +14,7 @@ use oncore_device::{
 use reader::State;
 use std::path::Path;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 type Shared<'a> = tauri::State<'a, Arc<State>>;
 
@@ -61,12 +62,9 @@ fn skip_prompt(s: Shared) {
     s.exam.skip();
 }
 
-/// جنب البرنامج، وإذا ما بيسمح: المستندات
 #[tauri::command(async)]
 fn save_capture(s: Shared, app: AppHandle) -> Result<String, String> {
-    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    let folders: Vec<_> = beside.into_iter().chain(app.path().document_dir().ok()).collect();
-    s.save(&folders).map(|p| p.display().to_string())
+    s.save(&results::places(&app)).map(|p| p.display().to_string())
 }
 
 fn main() {
@@ -97,6 +95,7 @@ fn main() {
                 .center()
                 .data_directory(runtime::data_folder())
                 .build()?;
+            results::guard(&window, state.clone());
             state.start(owner(&window));
             Ok(())
         })
@@ -116,7 +115,15 @@ fn main() {
             hand::ports,
             hand::fullscreen,
             hand::open_screen_test,
-            hand::close_screen_test
+            hand::close_screen_test,
+            results::save_result,
+            results::results,
+            results::save_excel,
+            results::save_pdf,
+            results::open_results,
+            results::report,
+            results::report_ready,
+            results::close_answer
         ])
         .run(tauri::generate_context!())
         .expect("tauri");

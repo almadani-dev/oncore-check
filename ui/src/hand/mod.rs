@@ -245,6 +245,12 @@ pub fn Finish(#[prop(into)] ready: Signal<bool>, on: Callback<()>) -> impl IntoV
     view! { <div class="acts"><button class="main" id="finish" disabled=move || !ready.get() on:click=move |_| on.run(())>{T.finish}</button></div> }
 }
 
+/// اللي بينفحص بالإيد بنتيجة محفوظة. الشاشة إلها سطر مع القطع، واللمس بيبيّن بس إذا انفحص
+pub fn steps_of(s: &Snapshot) -> Vec<PartId> {
+    let touched = s.exam.result(&PartId::Touch).is_some();
+    steps(s, touched).into_iter().filter(|p| *p != PartId::Panel).collect()
+}
+
 /// كم قطعة إلها علامة بهالجهاز: التلقائي وبالإيد
 pub fn count_all(s: &Snapshot) -> usize {
     oncore_device::exam::parts(s).len() + steps(s, touch()).len()
