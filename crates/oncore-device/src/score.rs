@@ -252,7 +252,7 @@ mod tests {
         let mut d = DiskRun {
             kind: DiskKind::Nvme,
             read_mbps: Some(3000.0),
-            scan: Some(Scan { read_bytes: 9 << 30, errors: 0, slow: 0 }),
+            scan: Some(Scan { read_bytes: 9 << 30, errors: 0, slow: 0, mbps: Some(2100.0) }),
             ..Default::default()
         };
         f(&mut d, &mut h);
