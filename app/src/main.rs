@@ -71,8 +71,7 @@ fn main() {
                 .inner_size(1180.0, 860.0)
                 .min_inner_size(440.0, 560.0)
                 .center()
-                // مجلد مؤقت، عشان ما نترك أثر جنب ملفات صاحب الجهاز
-                .data_directory(std::env::temp_dir().join("oncore-check"))
+                .data_directory(runtime::data_folder())
                 .build()?;
             state.start(owner(&window));
             Ok(())
