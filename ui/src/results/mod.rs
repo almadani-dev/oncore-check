@@ -222,9 +222,7 @@ pub fn specs(s: &Snapshot) -> Vec<(Card, String, String)> {
             let mut lines = f.lines;
             // العمر الباقي والسعة، ودقة الشاشة وترددها
             lines.extend(f.status.map(|(_, t)| t));
-            if matches!(c, Card::Screen(_)) {
-                lines.push(f.value);
-            } else if lines.is_empty() {
+            if matches!(c, Card::Screen(_)) || lines.is_empty() {
                 lines.push(f.value);
             }
             (c, f.title, lines.join("، "))

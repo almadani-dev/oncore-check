@@ -2740,10 +2740,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "oncore-device",
+ "oncore-files",
  "oncore-windows",
  "serde_json",
  "tauri",
  "tauri-build",
+ "webview2-com",
  "windows",
  "windows-sys 0.101.0",
 ]

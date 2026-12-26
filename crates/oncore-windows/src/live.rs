@@ -146,6 +146,7 @@ impl LiveReader {
         let usage = counters::gpu_usage(rows.iter().map(|(n, v)| (n.as_str(), *v)));
         Live {
             rev: 0,
+            closing: false,
             cpu_pct: s.cpu_util,
             cpu_w: watts(s.cpu_mw),
             online: s.online,
