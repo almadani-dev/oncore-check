@@ -6,6 +6,7 @@ use crate::{
     score,
 };
 use serde::{Deserialize, Serialize};
+use std::mem::discriminant;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum About {
@@ -54,27 +55,59 @@ pub struct Pair {
 impl Record {
     /// فاضي إذا الشاشة المطلوبة مش مشبوكة
     pub fn of(s: &Snapshot, about: About, note: &str, saved: String, version: &str) -> Option<Self> {
-        todo!("{s:?} {about:?} {note} {saved} {version}")
+        let mut snapshot = match &about {
+            About::Machine => {
+                let mut s = s.clone();
+                s.exam.results.retain(|(p, _)| !matches!(p, PartId::Monitor(_)));
+                if let Section::Ready(m) = &mut s.monitors {
+                    m.retain(|m| m.internal());
+                }
+                s
+            }
+            About::Monitor(model) => {
+                let part = PartId::Monitor(model.clone());
+                let monitor = s.monitors.ready()?.iter().find(|m| m.part() == part)?.clone();
+                let results = s.exam.results.iter().filter(|(p, _)| *p == part).cloned().collect();
+                Snapshot { demo: s.demo, monitors: Section::Ready(vec![monitor]), exam: Exam { results, ..Default::default() }, ..Default::default() }
+            }
+        };
+        (snapshot.exam.running, snapshot.exam.notice) = (None, None);
+        Some(Self { version: version.into(), saved, note: note.trim().into(), about, snapshot })
     }
 
     /// رقم الجهاز، إذا المصنع حطّه عن جد
     pub fn serial(&self) -> Option<String> {
-        todo!()
+        clean(self.snapshot.machine.ready()?.bios.serial.as_deref()?)
     }
 
     pub fn average(&self) -> Option<u8> {
-        todo!()
+        let all: Vec<_> = self.snapshot.exam.results.iter().map(|(_, o)| o.score.clone()).collect();
+        score::average(&all)
     }
 
     /// قبل وبعد لنفس الجهاز، ولا جهازين؟
     pub fn same_device(&self, other: &Self) -> bool {
-        todo!("{other:?}")
+        self.serial().is_some_and(|s| other.serial() == Some(s))
     }
 }
 
 /// جهازين مختلفين: الكرت الأول مقابل الأول، حتى لو الاسم غير
 pub fn compare(a: &Record, b: &Record) -> Vec<Pair> {
-    todo!("{a:?} {b:?}")
+    let same = a.same_device(b);
+    let marks = |r: &Record| -> Vec<(PartId, u8)> {
+        r.snapshot.exam.results.iter().filter_map(|(p, o)| Some((p.clone(), o.score.points?))).collect()
+    };
+    let mut rest = marks(b);
+    let mut all: Vec<Pair> = marks(a)
+        .into_iter()
+        .map(|(part, points)| {
+            let twin = |p: &PartId| if same { *p == part } else { discriminant(p) == discriminant(&part) };
+            let at = rest.iter().position(|(p, _)| twin(p));
+            Pair { b: at.map(|i| rest.remove(i).1), a: Some(points), part }
+        })
+        .collect();
+    all.extend(rest.into_iter().map(|(part, points)| Pair { part, a: None, b: Some(points) }));
+    all
 }
 
 #[cfg(test)]

@@ -1,5 +1,9 @@
 //! شو بيستاهل يتبدّل: اللي تعبان، واللي تبديله بيفرق.
-use crate::{exam::PartId, model::Snapshot};
+use crate::{
+    exam::{DiskKind, PartId},
+    model::{Disks, Snapshot},
+    score::{word, Word},
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Advice {
@@ -16,7 +20,33 @@ pub enum Advice {
 const ENOUGH_RAM_GB: u64 = 8;
 
 pub fn advice(s: &Snapshot) -> Vec<Advice> {
-    todo!("{s:?} {ENOUGH_RAM_GB}")
+    let mut marks: Vec<(PartId, u8)> =
+        s.exam.results.iter().filter_map(|(p, o)| Some((p.clone(), o.score.points?))).collect();
+    // بدون فحص: سعة البطارية لحالها بتكفي
+    if !marks.iter().any(|(p, _)| *p == PartId::Battery) {
+        let capacity = s.battery.ready().and_then(|b| b.as_ref()?.health_pct());
+        marks.extend(capacity.map(|c| (PartId::Battery, c.round() as u8)));
+    }
+    let mut all = vec![];
+    for (part, points) in marks {
+        match (word(points), part) {
+            // إلها تقرير لحالها
+            (_, PartId::Monitor(_)) => {}
+            (Word::Bad, part) => all.push(Advice::Fix(part)),
+            (Word::Watch, PartId::Battery) => all.push(Advice::BatterySoon(points)),
+            _ => {}
+        }
+    }
+    if s.disks.ready().and_then(Disks::system).is_some_and(|d| DiskKind::of(d) == DiskKind::Hdd) {
+        all.push(Advice::Ssd);
+    }
+    if let Some(r) = s.ram.ready() {
+        let gb = r.total_bytes() >> 30;
+        if (1..ENOUGH_RAM_GB).contains(&gb) {
+            all.push(Advice::Ram { gb: gb as u32, empty: r.empty_slots() });
+        }
+    }
+    all
 }
 
 #[cfg(test)]

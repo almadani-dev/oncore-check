@@ -1,5 +1,6 @@
 //! جدول إكسل من اليمين للشمال. الكلام والعناوين بيجوا من الواجهة.
 use crate::Res;
+use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -18,7 +19,31 @@ pub struct Sheet {
 }
 
 pub fn write(path: &Path, sheets: &[Sheet]) -> Res<()> {
-    todo!("{path:?} {sheets:?}")
+    let mut book = Workbook::new();
+    let head = Format::new().set_bold();
+    let mut fill = || -> Result<(), XlsxError> {
+        for s in sheets {
+            let sheet = book.add_worksheet().set_name(&s.name)?;
+            sheet.set_right_to_left(true).set_freeze_panes(1, 0)?;
+            for (y, row) in s.rows.iter().enumerate() {
+                for (x, cell) in row.iter().enumerate() {
+                    let (y, x) = (y as u32, x as u16);
+                    match cell {
+                        Cell::Text(t) if y == 0 => sheet.write_string_with_format(y, x, t, &head)?,
+                        Cell::Text(t) => sheet.write_string(y, x, t)?,
+                        Cell::Number(n) => sheet.write_number(y, x, *n)?,
+                        Cell::Empty => continue,
+                    };
+                }
+            }
+            if let [first, _, ..] = &s.rows[..] {
+                sheet.autofilter(0, 0, s.rows.len() as u32 - 1, first.len().max(1) as u16 - 1)?;
+            }
+            sheet.autofit();
+        }
+        Ok(())
+    };
+    fill().and_then(|()| book.save(path)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

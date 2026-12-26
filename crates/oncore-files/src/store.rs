@@ -1,6 +1,7 @@
 //! مجلد النتائج: جنب البرنامج، وإذا ما بيسمح بالمستندات. القراءة من الاثنين.
 use crate::Res;
-use oncore_device::record::{Listing, Record};
+use oncore_device::record::{About, Listing, Record, Saved};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const FOLDER: &str = "oncore-check-results";
@@ -15,29 +16,88 @@ impl Store {
 
     /// `over`: ملف نفس التشغيلة، وبينكتب مكانه
     pub fn save(&self, r: &Record, over: Option<&Path>) -> Res<PathBuf> {
-        todo!("{r:?} {over:?}")
+        let json = serde_json::to_string_pretty(r).map_err(text)?;
+        let path = match over {
+            Some(p) => p.to_path_buf(),
+            None => {
+                let (folder, name) = (self.folder()?, name(r));
+                let mut path = folder.join(format!("{name}.json"));
+                for n in 2.. {
+                    if !path.exists() {
+                        break;
+                    }
+                    path = folder.join(format!("{name}-{n}.json"));
+                }
+                path
+            }
+        };
+        // ملف جنبه وبعدها تبديل: إذا انقطعت الكهربا بالنص، القديم بيضل سليم
+        let half = path.with_extension("part");
+        fs::write(&half, &json).and_then(|()| fs::rename(&half, &path)).map_err(text)?;
+        Ok(path)
     }
 
     /// أول مجلد بيسمح بالكتابة، وبينعمل إذا مش موجود
     pub fn folder(&self) -> Res<PathBuf> {
-        todo!()
+        let mut last = "no folder".to_string();
+        for f in &self.0 {
+            // المجلد ممكن يكون موجود على فلاشة مقفولة، فالتجربة بالكتابة نفسها
+            let probe = f.join(".probe");
+            match fs::create_dir_all(f).and_then(|()| fs::write(&probe, "")) {
+                Ok(()) => {
+                    let _ = fs::remove_file(probe);
+                    return Ok(f.clone());
+                }
+                Err(e) => last = e.to_string(),
+            }
+        }
+        Err(last)
     }
 
     pub fn list(&self) -> Listing {
-        todo!()
+        let mut l = Listing::default();
+        for path in self.files().filter(|p| p.extension().is_some_and(|e| e == "json")) {
+            let record = fs::read(&path).ok().and_then(|t| serde_json::from_slice(&t).ok());
+            match (record, path.file_name().and_then(|n| n.to_str())) {
+                (Some(record), Some(name)) => l.all.push(Saved { name: name.into(), record }),
+                _ => l.broken += 1,
+            }
+        }
+        l.all.sort_by(|a, b| (&b.record.saved, &b.name).cmp(&(&a.record.saved, &a.name)));
+        l
     }
 
     /// ملف من المجلد نفسه بس
     pub fn find(&self, name: &str) -> Option<PathBuf> {
-        todo!("{name}")
+        self.files().find(|p| p.file_name().is_some_and(|n| n == name))
     }
+
+    fn files(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        self.0.iter().filter_map(|f| fs::read_dir(f).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.is_file())
+    }
+}
+
+fn text(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+/// الوقت والموديل، بحروف مسموحة على ويندوز. العربي مسموح
+fn name(r: &Record) -> String {
+    let monitor = r.snapshot.monitors.ready().and_then(|m| m.first()).and_then(|m| m.name.clone());
+    let title = match &r.about {
+        About::Machine => r.snapshot.machine.ready().and_then(|m| m.system.title()),
+        About::Monitor(model) => monitor.or(Some(model.clone())),
+    };
+    let time = r.saved.replace(':', "");
+    let all = format!("{time} {}", title.unwrap_or_default());
+    let words: Vec<&str> = all.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    words.join("-").chars().take(80).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use oncore_device::model::{Machine, Section, System};
-    use std::fs;
     use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 
     struct Temp(PathBuf);

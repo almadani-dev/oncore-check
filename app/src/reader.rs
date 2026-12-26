@@ -39,12 +39,6 @@ pub fn within<T: Send + 'static>(limit: Duration, read: impl FnOnce() -> Res<T> 
     }
 }
 
-/// الهارد اللي عليه ويندوز
-pub fn system_disk(d: &Disks) -> Option<&Disk> {
-    let index = d.volumes.iter().find(|v| v.device_id.as_deref() == Some("C:"))?.disk;
-    d.disks.iter().find(|x| x.index == index)
-}
-
 impl State {
     pub fn demo(file: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;

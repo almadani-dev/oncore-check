@@ -1,5 +1,5 @@
 //! أرقام محسوبة من القراءات.
-use crate::model::{Battery, Monitor, Ram, System};
+use crate::model::{Battery, Disk, Disks, Monitor, Ram, System};
 
 /// بيشيل الفراغات، والكلام اللي بتحطه المصانع بدل الاسم الحقيقي
 pub fn clean(s: &str) -> Option<String> {
@@ -51,6 +51,14 @@ impl Ram {
             35 => "LPDDR5",
             _ => return None,
         })
+    }
+}
+
+impl Disks {
+    /// الهارد اللي عليه ويندوز
+    pub fn system(&self) -> Option<&Disk> {
+        let index = self.volumes.iter().find(|v| v.device_id.as_deref() == Some("C:"))?.disk;
+        self.disks.iter().find(|x| x.index == index)
     }
 }
 
