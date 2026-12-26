@@ -51,14 +51,15 @@ jobs:
         timeout-minutes: 6
         if: always() && steps.build.outcome == 'success'
         run: |
-          # الـ runner مدير، وWebView2 بيتجاهل متغيرات البيئة للبرامج اللي بصلاحية مدير. سياسة HKLM بس بتنقرأ
-          MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v oncore-check.exe /t REG_SZ /d '--remote-debugging-port=9333' /f
           ok=0
-          # أول مرة على الـ runner نفسه، وثاني مرة على البيانات التجريبية
+          # أول مرة على الـ runner نفسه، وثاني مرة على البيانات التجريبية. ومنفذ لكل مرة: ويندوز بيضل حاجز القديم شوي
+          export SHOT_PORT=9333
           for args in '' '--demo fixtures/hp-victus.json'; do
+            # الـ runner مدير، وWebView2 بيتجاهل متغيرات البيئة للبرامج اللي بصلاحية مدير. سياسة HKLM بس بتنقرأ
+            MSYS_NO_PATHCONV=1 reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v oncore-check.exe /t REG_SZ /d "--remote-debugging-port=$SHOT_PORT" /f
             ./target/release/oncore-check.exe $args 2>> out/shots.txt & app=$!
             cargo xtask shot out >> out/shots.txt 2>&1 || { ok=1; break; }
-            kill $app; wait $app 2>/dev/null || true; sleep 4
+            kill $app; wait $app 2>/dev/null || true; SHOT_PORT=$((SHOT_PORT + 1))
           done
           if [ $ok = 1 ]; then
             { echo "--- تشخيص"; kill -0 $app 2>&1 && echo "البرنامج شغال" || echo "البرنامج سكّر"
