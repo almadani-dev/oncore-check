@@ -1,0 +1,4 @@
+# بينزّل هدف الواجهة لحاله أول مرة، فما في داعي لـ rustup target add
+[toolchain]
+channel = "stable"
+targets = ["wasm32-unknown-unknown"]
