@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn every_reader_returns() {
-    let m = specs::machine().unwrap();
+    let mut m = specs::machine().unwrap();
+    // نتيجة البناء بتنشاف، والرقم التسلسلي لأ
+    assert_eq!(m.bios.serial.take().is_some(), m.bios.has_serial);
     println!("{m:?}");
     assert!(m.windows.caption.unwrap().contains("Windows"));
     assert!(m.windows.installed.unwrap().starts_with("20"));
