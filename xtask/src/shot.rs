@@ -1,4 +1,4 @@
-//! تصوير الواجهة عن طريق منفذ التصحيح تبع WebView2 (9333).
+//! تصوير الواجهة عن طريق منفذ التصحيح تبع WebView2: ‏9333، أو `SHOT_PORT`.
 //! البرنامج لازم يكون شغال ومعه: WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333
 use crate::Res;
 use base64::{prelude::BASE64_STANDARD, Engine};
@@ -8,7 +8,9 @@ use std::net::TcpStream;
 use std::{fs, path::Path, thread::sleep, time::Duration};
 use tungstenite::{Message, WebSocket};
 
-const ADDR: &str = "127.0.0.1:9333";
+fn addr() -> String {
+    format!("127.0.0.1:{}", std::env::var("SHOT_PORT").as_deref().unwrap_or("9333"))
+}
 
 struct Page {
     ws: WebSocket<TcpStream>,
@@ -56,11 +58,12 @@ impl Page {
 }
 
 fn page_url() -> Res<String> {
-    let mut s = TcpStream::connect(ADDR)?;
+    let addr = addr();
+    let mut s = TcpStream::connect(&addr)?;
     s.set_read_timeout(Some(Duration::from_secs(3)))?;
     write!(
         s,
-        "GET /json HTTP/1.1\r\nHost: {ADDR}\r\nConnection: close\r\n\r\n"
+        "GET /json HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
     )?;
     let mut body = vec![];
     let _ = s.read_to_end(&mut body);
@@ -91,7 +94,7 @@ fn wait_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> Res<T> {
 
 pub fn run(dir: &Path) -> Res {
     let url = wait_for("فتح الواجهة", || page_url().ok())?;
-    let stream = TcpStream::connect(ADDR)?;
+    let stream = TcpStream::connect(addr())?;
     stream.set_read_timeout(Some(Duration::from_secs(20)))?;
     let mut p = Page {
         ws: tungstenite::client(url, stream)?.0,
