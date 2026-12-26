@@ -114,11 +114,17 @@ pub fn run(dir: &Path) -> Res {
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if demo { &["home", "cpu"] } else { &["real"] };
+    let pages: &[&str] = if demo { &["home", "running", "done", "cpu"] } else { &["real"] };
     for page in pages {
-        if *page == "cpu" {
-            p.eval("document.getElementById('card-Cpu').click()")?;
-        }
+        // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
+        let (click, shown) = match *page {
+            "running" => ("exam-all", ".exam.running"),
+            "done" => ("", ".avg"),
+            "cpu" => ("card-Cpu", ".mark"),
+            _ => ("", "main"),
+        };
+        p.eval(&format!("document.getElementById('{click}')?.click()"))?;
+        wait_for(page, || p.eval(&format!("!!document.querySelector('{shown}')")).ok().filter(|v| v == true))?;
         for theme in if demo { &["dark", "light"][..] } else { &["dark"] } {
             p.send(
                 "Emulation.setEmulatedMedia",

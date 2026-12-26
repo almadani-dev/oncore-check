@@ -1,6 +1,6 @@
 //! الفحص التلقائي: شو بينقاس لكل قطعة، وكم حصتها من الوقت.
 use crate::{
-    health::Health,
+    health::{Health, Warning},
     model::{Disk, Snapshot},
     score::Score,
 };
@@ -108,7 +108,13 @@ pub enum Measured {
 
 impl DiskRun {
     /// `measured` سرعة هارد ويندوز المقاسة من قبل. لغيره بناخد سرعة القراءة ورا بعض
-    pub fn of(d: &Disk, health: Health, measured: Option<f64>, scan: Option<Scan>) -> Self {
+    pub fn of(d: &Disk, mut health: Health, measured: Option<f64>, scan: Option<Scan>) -> Self {
+        if let Health::Ready(h) = &mut health {
+            // ويندوز بيحذّر منه، والسجل ما بيقول ليش
+            if h.warnings.is_empty() && matches!(d.health_status.as_deref(), Some("Warning" | "Unhealthy")) {
+                h.warnings.push(Warning::Predicted);
+            }
+        }
         Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan }
     }
 }
@@ -338,7 +344,7 @@ mod tests {
 
     #[test]
     fn windows_warning_counts_even_when_the_drive_is_silent() {
-        use crate::health::{DiskHealth, Warning};
+        use crate::health::DiskHealth;
         let run = |windows: &str, warnings: Vec<Warning>| {
             let d = Row { bus_type: Some("NVMe".into()), health_status: Some(windows.into()), ..Default::default() };
             let scan = Scan { mbps: Some(2000.0), ..Default::default() };

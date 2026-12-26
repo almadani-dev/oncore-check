@@ -27,6 +27,8 @@
 | **هل الجهاز مقفول؟** | مربوط بشركة، مشفّر بـ BitLocker، أو ويندوز مش مفعّل |
 | **الشاشات الخارجية** | بتطلع لحالها أول ما تنشبك: الحجم، سنة الصنع، وإذا شغالة أقل من قدرتها |
 | **قياس سرعة خفيف** | المعالج والرام والهارد، حوالي 6 ثواني |
+| **فحص تلقائي** | 5 أو 10 أو 20 دقيقة لكل الجهاز، أو قطعة لحالها: الهارد، الرام، المعالج، كروت الشاشة، والبطارية |
+| **علامة من 100 لكل قطعة** | مع السبب، وجنبها تصنيف للقوة، ومعدل للجهاز كله. تجريبية لحد ما تنضبط على أجهزة معروفة |
 
 بينفحص على ويندوز بشكل تلقائي مع كل تعديل، ولسا ما انجرّب على أجهزة كفاية.
 
@@ -34,8 +36,6 @@
 
 | | |
 |---|---|
-| **فحص كامل أو قطعة وحدة** | 5 أو 10 أو 20 دقيقة، أو زر لكل قطعة لحالها |
-| **علامة من 100 لكل قطعة** | للحالة، وجنبها تصنيف للقوة، ومعدل للجهاز كله |
 | **فحص الشاشات** | شاشة اللابتوب، أو شاشة خارجية لحالها: بكسل ميت، تسريب إضاءة، ألوان، وحركة |
 | **فحص بإيدك** | الكيبورد، التاتش، السماعات، المايك، الكاميرا، والمنافذ |
 | **تقرير** | PDF للزبون، وجدول إكسل لكل الأجهزة اللي فحصتها |
@@ -44,7 +44,7 @@
 
 - ما بيبعت شي لأي مكان، وما بدّه حساب.
 - الهارد قراءة بس: ما بيكتب عليه إلا الملف اللي بتطلب تحفظه، وما بيفتح ملفاتك.
-- بيطلب موافقة المدير مرة وحدة لقراءة صحة الهارد. إذا قلت لأ، الباقي بيشتغل عادي.
+- بيطلب موافقة المدير لإشي واحد: قراءة صحة الهارد أول ما يفتح، وفحصه وقت الفحص. إذا قلت لأ، الباقي بيشتغل عادي.
 - ما بيركّب تعريفات ولا برامج على الجهاز.
 - الكود مفتوح، وبتقدر تقرأه كله.
 
@@ -101,18 +101,18 @@ cargo test --release --workspace --exclude oncore-ui
 - Lock checks: company management, Autopilot, BitLocker, Windows activation
 - External monitors appear as soon as they are plugged in
 - A light speed test of the CPU, memory and system disk
+- An automatic test of 5, 10 or 20 minutes for the whole machine, or a single part: disks, memory, CPU, GPUs and battery
+- A condition score out of 100 per part with its reasons, a separate performance class, and an overall average. Scores are provisional until calibrated on known machines
 
 It is built and checked on Windows with every change, but has not been tried on enough real machines yet.
 
 **Planned**
 
-- A full test (5, 10 or 20 minutes) or a single part on its own
-- A condition score out of 100 per part, a separate performance class, and an overall average
 - Screen tests for the laptop panel or an external monitor: dead pixels, backlight bleed, colours, motion
 - Guided keyboard, touchpad, speaker, microphone, camera and port tests
 - A PDF report and an Excel log
 
-**Safe by design:** nothing leaves the computer, disks are read-only, and no drivers or software are installed. It asks for administrator approval once, only to read disk health; everything else works without it.
+**Safe by design:** nothing leaves the computer, disks are read-only, and no drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
 
 **Requirements:** Windows 10 or 11, 64-bit. A clean, never-updated Windows 10 may lack Microsoft's [WebView2](https://go.microsoft.com/fwlink/p/?LinkId=2124703); the app tells you if it does.
 
