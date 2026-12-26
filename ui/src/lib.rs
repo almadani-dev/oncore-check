@@ -178,7 +178,7 @@ fn PartCard(card: Card, app: App) -> impl IntoView {
     let score = Memo::new(move |_| app.snap.with(|s| exam::footer(card, s)));
     let testing = Memo::new(move |_| app.snap.with(|s| card.part(s).is_some_and(|p| exam::testing(&p, s))));
     view! {
-        <button class=format!("card part-card {}", card.color()) class:testing=testing id=card.id() on:click=move |_| app.show(card)>
+        <button class=format!("card part-card {}", card.color()) class:testing=move || testing.get() id=card.id() on:click=move |_| app.show(card)>
             <span class="title n"><Icon path=Signal::derive(move || face.get().icon)/>{move || face.get().title}</span>
             <strong class="n">{move || face.get().value}</strong>
             {spark}
