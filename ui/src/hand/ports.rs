@@ -1,7 +1,7 @@
 //! المنافذ: ‏USB بيتعلّم لحاله أول ما ينشبك فيه إشي، والباقي بتجاوب عنه.
 use super::{Choice, Done, Finish};
 use crate::icons::{self, Icon};
-use crate::text::{count, fill, ltr, T};
+use crate::text::{fill, ltr, T};
 use crate::{ask, App, Nothing};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -82,7 +82,7 @@ pub fn PortsPage(app: App, done: Done) -> impl IntoView {
             <p class="soft small">{T.ports_skip}</p>
         </section>
         <section class="card exam">
-            <p class="say n">{move || run.with(|r| fill(T.ports_sum, &[&count(r.worked.into(), &T.port_noun), &r.failed.to_string()]))}</p>
+            <p class="say n">{move || run.with(|r| fill(T.ports_sum, &[&r.worked.to_string(), &r.failed.to_string()]))}</p>
             <Finish ready=Signal::derive(move || run.with(|r| r.worked + r.failed > 0))
                 on=Callback::new(move |()| done.run(Measured::Ports(run.get_untracked())))/>
         </section>
