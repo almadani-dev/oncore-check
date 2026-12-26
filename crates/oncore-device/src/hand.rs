@@ -181,7 +181,7 @@ pub fn refresh_rate(frames: &[f64]) -> Option<f64> {
     // إطار متأخر معناه المعالج انشغل، مش إنه الشاشة أبطأ
     let kept: Vec<f64> = steps.into_iter().filter(|s| *s <= usual * 1.5).collect();
     let mean = kept.iter().sum::<f64>() / kept.len() as f64;
-    (kept.len() >= 20 && mean > 0.0).then(|| 1000.0 / mean)
+    (kept.len() >= 20 && mean > 0.0).then_some(1000.0 / mean)
 }
 
 #[cfg(test)]

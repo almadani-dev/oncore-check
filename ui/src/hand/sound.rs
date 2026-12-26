@@ -3,7 +3,7 @@ use super::{Choice, Done, Finish};
 use crate::icons::{self, Icon};
 use crate::text::{fill, ltr, T};
 use gloo_timers::future::TimeoutFuture;
-use js_sys::{ArrayBuffer, Promise};
+use js_sys::{Array, ArrayBuffer, Promise};
 use leptos::prelude::{window, *};
 use leptos::task::spawn_local;
 use oncore_device::exam::Measured;
@@ -56,9 +56,15 @@ pub fn Speakers(done: Done) -> impl IntoView {
         let from = if side == 0.0 { 90.0 } else { to };
         view! { <button class="ghost play" id=id on:click=move |_| play(side, from, to, secs)><Icon path=icons::PLAY/>{T.play}</button> }
     };
+    let missing = RwSignal::new(false);
+    spawn_local(async move {
+        if !has_speaker().await.unwrap_or(true) {
+            missing.try_set(true);
+        }
+    });
     let silent = move || left.get() == Some(false) && right.get() == Some(false);
     let ready = Signal::derive(move || left.get().is_some() && right.get().is_some() && (clean.get().is_some() || silent()));
-    view! {
+    let asks = move || view! {
         <section class="card asks">
             <div class="ask-row">{button("left", -1.0, 520.0, 1.6)}<Choice label=T.from_left name="left" options=heard() value=left/></div>
             <div class="ask-row">{button("right", 1.0, 520.0, 1.6)}<Choice label=T.from_right name="right" options=heard() value=right/></div>
@@ -73,7 +79,16 @@ pub fn Speakers(done: Done) -> impl IntoView {
                 rattle: clean.get_untracked() == Some(false),
             }))
         })/>
+    };
+    view! {
+        <Show when=move || !missing.get() fallback=|| view! { <section class="card" role="status">{T.media_missing}</section> }>{asks()}</Show>
     }
+}
+
+/// في مخرج صوت بالجهاز؟ بدونه الجواب «ما سمعته» بيظلم السماعات
+async fn has_speaker() -> Res<bool> {
+    let all: Array = JsFuture::from(window().navigator().media_devices()?.enumerate_devices()?).await?.dyn_into()?;
+    Ok(all.iter().filter_map(|d| d.dyn_into::<MediaDeviceInfo>().ok()).any(|d| d.kind() == MediaDeviceKind::Audiooutput))
 }
 
 /// ليش ما زبط: بكلام مفهوم
