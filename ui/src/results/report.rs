@@ -105,8 +105,10 @@ fn Paper(r: Record) -> impl IntoView {
                 </div>
                 <dl>{facts.into_iter().map(|(k, v)| view! { <div><dt>{k}</dt><dd class="n">{v}</dd></div> }).collect_view()}</dl>
             </section>
+            <div class="notes">
             {(!bad.is_empty()).then(|| view! { <p class="note bad"><Icon path=icons::WARN/><span>{fill(T.average_bad, &[&bad.join("، ")])}</span></p> })}
             {locks.into_iter().map(|(tone, text)| view! { <p class=format!("note {}", tone.class())><Icon path=tone.icon()/><span>{text}</span></p> }).collect_view()}
+            </div>
             <table>
                 <thead><tr><th scope="col">{T.col_part}</th><th scope="col">{T.col_details}</th><th scope="col">{T.score}</th></tr></thead>
                 <tbody>{parts}</tbody>

@@ -31,19 +31,18 @@
 | **فحص الشاشة** | شاشة اللابتوب، أو شاشة خارجية لحالها: ألوان وحركة ملء الشاشة، وأنت بتعلّم البكسل الميت وبتجاوب شو شفت. ومعه قياس التردد الحقيقي |
 | **فحص بإيدك** | الكيبورد، التاتش، اللمس، السماعات، المايك، الكاميرا، الواي فاي، البلوتوث، والمنافذ. خطوة خطوة، وبتقدر تتخطّى |
 | **علامة من 100 لكل قطعة** | مع السبب، وجنبها تصنيف للقوة، ومعدل للجهاز كله. تجريبية لحد ما تنضبط على أجهزة معروفة |
+| **شو بيستاهل يتصلّح أو يتبدّل** | نصيحة لكل مشكلة، وإذا الهارد القديم أو الرام القليلة مبطّئين الجهاز |
+| **حفظ وتقرير** | النتيجة بتنحفظ جنب البرنامج، ومعها تقرير PDF بصفحة للزبون |
+| **مقارنة** | نفس الجهاز قبل التصليح وبعده، أو جهازين جنب بعض |
+| **جدول إكسل** | سطر لكل جهاز فحصته، وورقة لحالها للشاشات |
 
 بينفحص على ويندوز بشكل تلقائي مع كل تعديل، ولسا ما انجرّب على أجهزة كفاية.
-
-## شو رح يعمل
-
-| | |
-|---|---|
-| **تقرير** | PDF للزبون، وجدول إكسل لكل الأجهزة اللي فحصتها |
 
 ## خصوصيتك وأمان الجهاز
 
 - ما بيبعت شي لأي مكان، وما بدّه حساب. فحص الواي فاي بيحكي مع الراوتر تبعك بس.
 - صوتك وصورتك والأزرار اللي بتكبسها ما بتنحفظ: بتروح أول ما تطلع من الصفحة. والبلوتوث بيعدّ الأجهزة القريبة، بدون أسماء.
+- النتائج بتضل عندك، بمجلد `oncore-check-results` جنب البرنامج (أو بالمستندات إذا المكان مقفول). فيها موديل الجهاز ورقمه التسلسلي، وبتمسحها وقت ما بدك.
 - الهارد قراءة بس: ما بيكتب عليه إلا الملف اللي بتطلب تحفظه، وما بيفتح ملفاتك.
 - بيطلب موافقة المدير لإشي واحد: قراءة صحة الهارد أول ما يفتح، وفحصه وقت الفحص. إذا قلت لأ، الباقي بيشتغل عادي.
 - ما بيركّب تعريفات ولا برامج على الجهاز.
@@ -71,6 +70,7 @@ cargo test --release --workspace --exclude oncore-ui
 | `app/` | البرنامج والنافذة |
 | `ui/` | الواجهة. كل النصوص بـ `ui/src/text.rs` |
 | `crates/oncore-device/` | أنواع البيانات والحساب، بدون ويندوز |
+| `crates/oncore-files/` | حفظ النتائج وجدول الإكسل |
 | `crates/oncore-windows/` | القراءة من ويندوز |
 | `crates/kamwatt-core/` | قراءة المعالج والبطارية والشاحن وكرت الشاشة |
 | `xtask/` | أدوات البناء والتصوير |
@@ -105,15 +105,15 @@ cargo test --release --workspace --exclude oncore-ui
 - An automatic test of 5, 10 or 20 minutes for the whole machine, or a single part: disks, memory, CPU, GPUs and battery
 - A screen test for the laptop panel or an external monitor: full-screen colours and motion, you mark dead pixels and answer what you saw, and it measures the real refresh rate
 - Guided checks, step by step: keyboard, touchpad, touch, speakers, microphone, camera, Wi-Fi, Bluetooth and ports
+- Advice on what is worth repairing or replacing
+- Saved results next to the app, with a one-page PDF report for the customer
+- Side-by-side comparison: the same machine before and after a repair, or two machines
+- An Excel sheet with one row per machine, and a separate sheet for monitors
 - A condition score out of 100 per part with its reasons, a separate performance class, and an overall average. Scores are provisional until calibrated on known machines
 
 It is built and checked on Windows with every change, but has not been tried on enough real machines yet.
 
-**Planned**
-
-- A PDF report and an Excel log
-
-**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Disks are read-only, and no drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
+**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Results stay in an `oncore-check-results` folder next to the app (or in Documents when that place is read-only); they include the model and serial number, and you can delete them at any time. Disks are read-only, and no drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
 
 **Requirements:** Windows 10 or 11, 64-bit. A clean, never-updated Windows 10 may lack Microsoft's [WebView2](https://go.microsoft.com/fwlink/p/?LinkId=2124703); the app tells you if it does.
 

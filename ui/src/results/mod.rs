@@ -257,7 +257,8 @@ pub fn troubles(s: &Snapshot) -> Vec<String> {
 }
 
 pub fn reasons(o: &Outcome) -> String {
-    o.score.reasons.iter().map(|r| reason(r).1).collect::<Vec<_>>().join(" ")
+    // مش كل سبب بيخلص بنقطة، وبدونها «3» و«بقع» بيصيروا «3 بقع»
+    o.score.reasons.iter().map(|r| format!("{}.", reason(r).1.trim_end_matches('.'))).collect::<Vec<_>>().join(" ")
 }
 
 /// بدّه يسكّر وفي نتيجة ما انحفظت

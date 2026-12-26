@@ -2742,6 +2742,7 @@ dependencies = [
  "oncore-device",
  "oncore-files",
  "oncore-windows",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",

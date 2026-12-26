@@ -18,7 +18,7 @@ pub fn ComparePage(a: Record, b: Record, back: Callback<()>) -> impl IntoView {
         .into_iter()
         .map(|p| {
             let known = if p.a.is_some() { &a } else { &b };
-            (name(&p.part, &known.snapshot), points(p.a), points(p.b), p.a.zip(p.b).map(|(a, b)| i16::from(b) - i16::from(a)))
+            (name(&p.part, &known.snapshot), points(p.a), points(p.b), p.a.zip(p.b).filter(|_| same).map(|(a, b)| i16::from(b) - i16::from(a)))
         })
         .collect::<Vec<_>>();
     let (left, right) = (specs(&a), specs(&b));
