@@ -1,0 +1,223 @@
+//! فحص الشاشة: نافذة لحالها على الشاشة نفسها، ملء الشاشة. ألوان وأشكال، وبالآخر الأسئلة.
+use super::{Choice, Record};
+use crate::text::{fill, ltr, T};
+use crate::{ask, call_for, App, Nothing};
+use gloo_timers::future::TimeoutFuture;
+use leptos::ev::{KeyboardEvent, MouseEvent};
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use oncore_device::exam::{Measured, PartId};
+use oncore_device::hand::{refresh_rate, Bleed, ScreenRun};
+use oncore_device::model::Snapshot;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Which {
+    index: usize,
+}
+
+/// بيفتح الفحص على الشاشة، وبينادي `next` إذا انحفظت نتيجة
+pub fn test(app: App, index: usize, next: Callback<()>) {
+    app.asked.set(true);
+    spawn_local(async move {
+        let saved = ask::<bool>("open_screen_test", Which { index }).await;
+        app.refresh().await;
+        app.asked.set(false);
+        if saved == Ok(true) {
+            next.run(());
+        }
+    });
+}
+
+/// خطوة شاشة اللابتوب بالمشوار الكامل
+#[component]
+pub fn Launch(app: App, next: Callback<()>) -> impl IntoView {
+    let index = move || {
+        app.snap.with_untracked(|s| s.monitors.ready().and_then(|m| m.iter().position(|m| m.part() == PartId::Panel))).unwrap_or(0)
+    };
+    view! {
+        <section class="card exam">
+            <p class="say soft">{T.screen_keys}</p>
+            <div class="acts">
+                <button class="main" id="open-screen" disabled=move || app.asked.get() on:click=move |_| test(app, index(), next)>{T.screen_open}</button>
+            </div>
+        </section>
+    }
+}
+
+/// الشكل، وشو تدوّر عليه
+const STAGES: [(&str, &str); 11] = [
+    ("white", T.look_white),
+    ("black", T.look_black),
+    ("red", T.look_color),
+    ("green", T.look_color),
+    ("blue", T.look_color),
+    ("gray", T.look_gray),
+    ("shades", T.look_shades),
+    ("words", T.look_words),
+    ("motion", T.look_motion),
+    ("flicker", T.look_flicker),
+    ("asking", ""),
+];
+const MOTION: usize = 8;
+const ASKING: usize = STAGES.len() - 1;
+/// كبسة ثانية قريبة من دائرة بتشيلها
+const NEAR: i32 = 16;
+
+fn index_of_page() -> Option<usize> {
+    window().location().search().ok()?.strip_prefix("?screen=")?.parse().ok()
+}
+
+/// هالنافذة هي نافذة فحص الشاشة؟
+pub fn is_test_window() -> bool {
+    index_of_page().is_some()
+}
+
+fn leave() {
+    spawn_local(async {
+        let _ = ask::<()>("close_screen_test", Nothing {}).await;
+    });
+}
+
+/// بيجمّع أوقات الرسم لثانيتين
+fn frames(mut times: Vec<f64>, hz: RwSignal<Option<f64>>) {
+    request_animation_frame(move || {
+        times.push(window().performance().map_or(0.0, |p| p.now()));
+        if times[times.len() - 1] - times[0] < 2000.0 {
+            frames(times, hz);
+        } else {
+            hz.try_set(refresh_rate(&times));
+        }
+    });
+}
+
+#[component]
+pub fn ScreenTest() -> impl IntoView {
+    let (at, marking, awake) = (RwSignal::new(0usize), RwSignal::new(false), RwSignal::new(true));
+    let marks = RwSignal::new(Vec::<(i32, i32)>::new());
+    let hz = RwSignal::new(None);
+    let part = RwSignal::new(None::<PartId>);
+    spawn_local(async move {
+        let s = call_for::<Snapshot>("snapshot").await.unwrap_or_default();
+        part.set(index_of_page().and_then(|i| Some(s.monitors.ready()?.get(i)?.part())));
+    });
+    // الأزرار بتختفي لحالها، عشان ما تغطّي إشي من الشاشة
+    let moves = StoredValue::new(0u32);
+    let wake = move || {
+        awake.set(true);
+        moves.update_value(|m| *m += 1);
+        let now = moves.get_value();
+        spawn_local(async move {
+            TimeoutFuture::new(2500).await;
+            if moves.try_get_value() == Some(now) {
+                awake.try_set(false);
+            }
+        });
+    };
+    wake();
+    let go = move |to: usize| {
+        marking.set(false);
+        at.set(to.min(ASKING));
+        wake();
+        if to == MOTION && hz.get_untracked().is_none() {
+            frames(vec![], hz);
+        }
+    };
+    window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
+        let now = at.get_untracked();
+        match e.key().as_str() {
+            "Escape" => leave(),
+            // بالأسئلة الكيبورد للأزرار نفسها
+            _ if now == ASKING => return,
+            " " | "Enter" | "ArrowLeft" | "ArrowDown" => go(now + 1),
+            "ArrowRight" | "ArrowUp" | "Backspace" => go(now.saturating_sub(1)),
+            _ => return,
+        }
+        e.prevent_default();
+    });
+    let clicked = move |e: MouseEvent| {
+        if !marking.get_untracked() {
+            return go(at.get_untracked() + 1);
+        }
+        let (x, y) = (e.client_x(), e.client_y());
+        marks.update(|m| {
+            let before = m.len();
+            m.retain(|(a, b)| (a - x).abs() > NEAR || (b - y).abs() > NEAR);
+            if m.len() == before {
+                m.push((x, y));
+            }
+        });
+        wake();
+    };
+    let stage = move || STAGES[at.get()];
+    view! {
+        <Show when=move || at.get() != ASKING fallback=move || view! { <Questions part marks hz/> }>
+            <div class=move || format!("stage {}", stage().0) class:marking=move || marking.get() class:still=move || !awake.get()
+                on:click=clicked on:pointermove=move |_| wake()>
+                <Show when=move || stage().0 == "words"><p>{T.sample}</p><p dir="ltr">{T.sample_latin}</p></Show>
+                <Show when=move || stage().0 == "motion"><i></i><i></i><i></i></Show>
+                {move || marks.get().into_iter().map(|(x, y)| view! { <s style=format!("left:{x}px;top:{y}px")></s> }).collect_view()}
+                <div class="card tools" class:off=move || !awake.get() on:click=move |e: MouseEvent| e.stop_propagation()>
+                    <p><b class="n">{move || fill(T.step_of, &[&(at.get() + 1).to_string(), &ASKING.to_string()])}</b>" "{move || {
+                        if marking.get() { T.look_marking } else { stage().1 }
+                    }}</p>
+                    <div class="acts">
+                        <button class="main" on:click=move |_| go(at.get_untracked() + 1)>{T.next}</button>
+                        <button class="ghost" aria-pressed=move || marking.get().to_string() on:click=move |_| marking.update(|m| *m = !*m)>
+                            {move || if marking.get() { T.mark_done } else { T.mark_pixel }}
+                        </button>
+                        <button class="ghost" on:click=move |_| leave()>{T.stop}</button>
+                    </div>
+                </div>
+            </div>
+        </Show>
+    }
+}
+
+#[component]
+fn Questions(part: RwSignal<Option<PartId>>, marks: RwSignal<Vec<(i32, i32)>>, hz: RwSignal<Option<f64>>) -> impl IntoView {
+    let dead = RwSignal::new(marks.with_untracked(Vec::len) as u32);
+    let no_yes = || vec![(T.no, false), (T.yes, true)];
+    let (broken, uneven, ghosting) = (RwSignal::new(None), RwSignal::new(None), RwSignal::new(None));
+    let bleed = RwSignal::new(None);
+    let ready = move || broken.get().is_some() && uneven.get().is_some() && ghosting.get().is_some() && bleed.get().is_some();
+    let save = move |_| {
+        let on = |v: RwSignal<Option<bool>>| v.get_untracked() == Some(true);
+        let run = ScreenRun {
+            dead_pixels: dead.get_untracked(),
+            broken: on(broken),
+            uneven: on(uneven),
+            bleed: bleed.get_untracked().unwrap_or_default(),
+            ghosting: on(ghosting),
+            hz: hz.get_untracked(),
+        };
+        let Some(part) = part.get_untracked() else { return };
+        spawn_local(async move {
+            let _ = ask::<()>("record_hand", Record { part, measured: Measured::Screen(run) }).await;
+            leave();
+        });
+    };
+    view! {
+        <div class="questions">
+            <section class="card asks">
+                <h1>{T.screen_ask}</h1>
+                <div class="stepper">
+                    <span>{T.dead_count}</span>
+                    <button class="ghost" aria-label=T.less on:click=move |_| dead.update(|d| *d = d.saturating_sub(1))>"−"</button>
+                    <b class="n">{move || dead.get()}</b>
+                    <button class="ghost" aria-label=T.more on:click=move |_| dead.update(|d| *d += 1)>"+"</button>
+                </div>
+                <Choice label=T.ask_broken name="broken" options=no_yes() value=broken/>
+                <Choice label=T.ask_uneven name="uneven" options=no_yes() value=uneven/>
+                <Choice label=T.ask_bleed name="bleed" value=bleed
+                    options=vec![(T.no, Bleed::None), (T.slight, Bleed::Slight), (T.clear, Bleed::Clear)]/>
+                <Choice label=T.ask_ghosting name="ghosting" options=no_yes() value=ghosting/>
+                {move || hz.get().map(|v| view! { <p class="soft n">{fill(T.measured_hz, &[&ltr(format!("{v:.0} Hz"))])}</p> })}
+                <div class="acts">
+                    <button class="main" id="finish" disabled=move || !ready() on:click=save>{T.finish}</button>
+                    <button class="ghost" on:click=move |_| leave()>{T.stop}</button>
+                </div>
+            </section>
+        </div>
+    }
+}

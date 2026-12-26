@@ -172,6 +172,11 @@ pub fn steps(s: &Snapshot, touch: bool) -> Vec<PartId> {
     .collect()
 }
 
+/// تردد الشاشة من أوقات رسم الصور ورا بعض (ميلي ثانية)
+pub fn refresh_rate(frames: &[f64]) -> Option<f64> {
+    todo!("{frames:?}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,5 +245,22 @@ mod tests {
         assert!(Measured::Ports(PortsRun::default()).fits(&Ports));
         // قياسات الفحص التلقائي ما بتيجي من الواجهة
         assert!(!Measured::Cpu(Default::default()).fits(&Cpu));
+    }
+
+    #[test]
+    fn refresh_rate_ignores_late_frames() {
+        let at = |hz: f64, late: &[usize]| {
+            let mut t = 0.0;
+            // المتصفح بيقرّب الوقت لأقرب 0.1
+            (0..200).map(|i| { t += 1000.0 / hz * if late.contains(&i) { 4.0 } else { 1.0 }; (t * 10.0_f64).round() / 10.0 }).collect::<Vec<_>>()
+        };
+        for hz in [60.0, 144.0, 165.0] {
+            for late in [&[][..], &[20, 90, 91]] {
+                let got = refresh_rate(&at(hz, late)).unwrap();
+                assert!((got - hz).abs() < 0.5, "{hz} {late:?} {got}");
+            }
+        }
+        assert_eq!(refresh_rate(&[1.0, 2.0]), None);
+        assert_eq!(refresh_rate(&[5.0; 50]), None);
     }
 }

@@ -20,6 +20,8 @@ pub struct State {
     measuring: AtomicBool,
     ticks: AtomicU32,
     pub exam: Control,
+    /// كم نتيجة بالإيد انحفظت
+    pub recorded: AtomicU32,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -88,7 +90,10 @@ impl State {
         let live = reader.read();
         if reader.screens_changed() {
             if let Ok(list) = screens::read() {
-                self.change(|s| s.monitors = Section::Ready(list));
+                self.change(|s| {
+                    s.exam.keep_monitors(&list);
+                    s.monitors = Section::Ready(list);
+                });
             }
         }
         live

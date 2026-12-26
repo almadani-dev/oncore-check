@@ -2,6 +2,7 @@
 //! «فاحص | OnCore Check».
 mod elevated;
 mod exam;
+mod hand;
 mod reader;
 mod runtime;
 
@@ -100,7 +101,22 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            version, snapshot, live, read_health, measure_speed, start_exam, stop_exam, skip_prompt, save_capture
+            version,
+            snapshot,
+            live,
+            read_health,
+            measure_speed,
+            start_exam,
+            stop_exam,
+            skip_prompt,
+            save_capture,
+            hand::record_hand,
+            hand::wifi_test,
+            hand::bluetooth_test,
+            hand::ports,
+            hand::fullscreen,
+            hand::open_screen_test,
+            hand::close_screen_test
         ])
         .run(tauri::generate_context!())
         .expect("tauri");

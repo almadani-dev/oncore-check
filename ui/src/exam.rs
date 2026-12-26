@@ -3,12 +3,12 @@ use crate::cards::{decimal, gib, warning, Card, Tone};
 use crate::icons::{self, Icon};
 use crate::plot::Unit;
 use crate::text::{count, fill, ltr, T};
-use crate::{call_with, App};
+use crate::{call_with, hand, App, Nothing};
 use leptos::prelude::*;
 use oncore_device::exam::*;
 use oncore_device::health::Health;
 use oncore_device::model::Snapshot;
-use oncore_device::score::{average, word, Class, Reason, Score, Word};
+use oncore_device::score::{average, word, Class, Gesture, Reason, Score, Word};
 use serde::Serialize;
 
 const TIMES: [u32; 3] = [5, 10, 20];
@@ -19,9 +19,6 @@ struct Start {
     part: Option<PartId>,
 }
 
-#[derive(Serialize)]
-struct Nothing {}
-
 /// `part` فاضي يعني كل الجهاز
 fn start(app: App, part: Option<PartId>) {
     app.asked.set(true);
@@ -31,7 +28,7 @@ fn start(app: App, part: Option<PartId>) {
 fn name(part: &PartId, s: &Snapshot) -> String {
     match crate::cards::list(s).into_iter().find(|c| c.part(s).as_ref() == Some(part)) {
         Some(card) => card.face(s, None).title,
-        None => T.unknown.into(),
+        None => hand::face(part).0.into(),
     }
 }
 
@@ -104,6 +101,44 @@ fn reason(r: &Reason) -> (Tone, String) {
         Reason::WrongAnswers(n) => (Bad, fill(T.why_wrong, &[&count(*n, &T.errors)])),
         Reason::DriverLost => (Bad, T.why_lost.into()),
         Reason::RepeatOnCharger => (Warn, T.why_charger.into()),
+        Reason::AllGood => (Good, T.why_all_good.into()),
+        Reason::KeysDead(keys) => (Bad, fill(T.why_keys, &[&ltr(keys.join("  "))])),
+        Reason::Missing(all) => {
+            let name = |g: &Gesture| match g {
+                Gesture::Move => T.pad_move,
+                Gesture::Left => T.pad_left,
+                Gesture::Right => T.pad_right,
+                Gesture::Drag => T.pad_drag,
+                Gesture::Scroll => T.pad_scroll,
+            };
+            (Bad, fill(T.why_missing, &[&all.iter().map(name).collect::<Vec<_>>().join("، ")]))
+        }
+        Reason::TouchDead { missed, cells } => (Bad, fill(T.why_touch, &[&missed.to_string(), &cells.to_string()])),
+        Reason::SpeakerSilent { left, right } => {
+            let text = if *left && *right { T.why_silent_both } else if *left { T.why_silent_left } else { T.why_silent_right };
+            (Bad, text.into())
+        }
+        Reason::SpeakerRattle => (Warn, T.why_rattle.into()),
+        Reason::SoundWeak => (Warn, T.why_weak.into()),
+        Reason::SoundSilent => (Bad, T.why_silent.into()),
+        Reason::PictureMarks => (Bad, T.why_marks.into()),
+        Reason::PictureBlack => (Bad, T.why_black.into()),
+        Reason::NotConnected => (Quiet, T.wifi_off.into()),
+        Reason::Lost { lost: 0, sent } => (Good, fill(T.why_lost_none, &[&sent.to_string()])),
+        Reason::Lost { lost, sent } => (Warn, fill(T.why_lost_some, &[&lost.to_string(), &sent.to_string()])),
+        Reason::RouterReply(ms) => (Quiet, fill(T.why_reply, &[&ltr(format!("{ms:.0} ms"))])),
+        Reason::Signal(bars) => (Quiet, fill(T.why_signal, &[&bars.to_string()])),
+        Reason::BluetoothFound(n) => (Good, fill(T.why_found, &[&count((*n).into(), &T.devices)])),
+        Reason::BluetoothAlone => (Quiet, T.bluetooth_alone.into()),
+        Reason::PortsWork(n) => (Good, fill(T.why_ports_work, &[&count((*n).into(), &T.port_noun)])),
+        Reason::PortsFailed(n) => (Bad, fill(T.why_ports_failed, &[&count((*n).into(), &T.port_noun)])),
+        Reason::ScreenBroken => (Bad, T.why_broken.into()),
+        Reason::DeadPixels(n) => (Bad, fill(T.why_dead, &[&count((*n).into(), &T.pixels)])),
+        Reason::Uneven => (Warn, T.why_uneven.into()),
+        Reason::BleedSlight => (Quiet, T.why_bleed_slight.into()),
+        Reason::BleedClear => (Warn, T.why_bleed_clear.into()),
+        Reason::Ghosting => (Quiet, T.why_ghosting.into()),
+        Reason::RefreshRate(hz) => (Quiet, fill(T.measured_hz, &[&ltr(format!("{hz:.0} Hz"))])),
     }
 }
 
@@ -220,7 +255,7 @@ fn Notes(app: App) -> impl IntoView {
 fn Average(app: App) -> impl IntoView {
     let shown = Memo::new(move |_| {
         app.snap.with(|s| {
-            let scores: Vec<Score> = s.exam.results.iter().map(|(_, o)| o.score.clone()).collect();
+            let scores = s.exam.own();
             let bad: Vec<String> = s
                 .exam
                 .results
@@ -229,7 +264,7 @@ fn Average(app: App) -> impl IntoView {
                 .map(|(p, o)| format!("{} {}", name(p, s), ltr(o.score.points.unwrap_or_default())))
                 .collect();
             let scored = scores.iter().filter(|s| s.points.is_some()).count();
-            (average(&scores), scored, parts(s).len(), bad)
+            (average(&scores), scored, hand::count_all(s), bad)
         })
     });
     move || {
@@ -250,6 +285,28 @@ fn Average(app: App) -> impl IntoView {
     }
 }
 
+/// العلامة، ليش، والقوة ومتى
+pub fn judged(o: Outcome) -> impl IntoView {
+    let (tone, text) = mark(&o.score);
+    let class = o.score.class.map(|c| match c {
+        Class::Weak => T.weak,
+        Class::Medium => T.medium,
+        Class::Strong => T.strong,
+    });
+    let empty = o.score.reasons.is_empty().then(|| (Tone::Quiet, T.why_nothing.to_string()));
+    view! {
+        <p class=format!("mark n {}", tone.class())><Icon path=tone.icon()/>{text}</p>
+        <ul class="why">
+            {empty.into_iter().chain(o.score.reasons.iter().map(reason)).map(|(tone, text)| view! {
+                <li class=tone.class()><Icon path=tone.icon()/><span>{text}</span></li>
+            }).collect_view()}
+        </ul>
+        <p class="soft small n">
+            {class.map(|c| fill(T.class, &[c]) + "، ")}{fill(T.tested_at, &[&o.at])}
+        </p>
+    }
+}
+
 /// بصفحة القطعة: علامتها وليش، وزر فحصها لحالها
 #[component]
 pub fn Verdict(card: Card, app: App) -> impl IntoView {
@@ -259,34 +316,19 @@ pub fn Verdict(card: Card, app: App) -> impl IntoView {
     let outcome = Memo::new(move |_| app.snap.with(|s| s.exam.result(&card.part(s)?).cloned()));
     let time = move || {
         let steps = part.get().map(|p| plan(app.minutes.get(), &[p])).unwrap_or_default();
-        fill(T.takes, &[&clock(steps.first().map_or(0, |s| s.1.as_secs()))])
+        steps.first().map(|s| fill(T.takes, &[&clock(s.1.as_secs())]))
+    };
+    let go = move |_| match card {
+        Card::Screen(i) => hand::screen::test(app, i, Callback::new(|()| ())),
+        _ => start(app, part.get_untracked()),
     };
     let about = match card {
         Card::Cpu => T.about_cpu,
         Card::Ram => T.about_ram,
         Card::Disk(_) => T.about_disk,
         Card::Gpu(_) => T.about_gpu,
+        Card::Screen(_) => T.about_screen,
         _ => T.about_battery,
-    };
-    let result = move |o: Outcome| {
-        let (tone, text) = mark(&o.score);
-        let class = o.score.class.map(|c| match c {
-            Class::Weak => T.weak,
-            Class::Medium => T.medium,
-            Class::Strong => T.strong,
-        });
-        let empty = o.score.reasons.is_empty().then(|| (Tone::Quiet, T.why_nothing.to_string()));
-        view! {
-            <p class=format!("mark n {}", tone.class())><Icon path=tone.icon()/>{text}</p>
-            <ul class="why">
-                {empty.into_iter().chain(o.score.reasons.iter().map(reason)).map(|(tone, text)| view! {
-                    <li class=tone.class()><Icon path=tone.icon()/><span>{text}</span></li>
-                }).collect_view()}
-            </ul>
-            <p class="soft small n">
-                {class.map(|c| fill(T.class, &[c]) + "، ")}{fill(T.tested_at, &[&o.at])}
-            </p>
-        }
     };
     view! {
         <Show when=move || part.get().is_some()>
@@ -297,13 +339,13 @@ pub fn Verdict(card: Card, app: App) -> impl IntoView {
                     <section class="card exam" aria-label=T.exam>
                         <div class="say">
                             {move || match outcome.get() {
-                                Some(o) => result(o).into_any(),
+                                Some(o) => judged(o).into_any(),
                                 None => view! { <b>{T.untested}</b><p class="soft">{about}</p> }.into_any(),
                             }}
                             <Notes app/>
                         </div>
                         <div class="acts">
-                            <button class="main" disabled=move || !ready.get() on:click=move |_| start(app, part.get_untracked())>
+                            <button class="main" disabled=move || !ready.get() on:click=go>
                                 {T.exam_part}
                             </button>
                             <span class="soft small n">{time}</span>

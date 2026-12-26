@@ -91,6 +91,11 @@ pub fn start(state: &Arc<State>, owner: isize, minutes: u32, part: Option<PartId
     });
 }
 
+pub fn judge(measured: Measured) -> Outcome {
+    let at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+    Outcome { at, score: score(&measured), measured }
+}
+
 /// بيرجّع كل إشي زي ما كان، حتى لو حمل وقع
 struct Finish<'a>(&'a State);
 
@@ -142,9 +147,7 @@ impl Bench for Run<'_> {
             c.done += time;
             c.since = None;
         }
-        let at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-        let outcome = |m: Measured| Outcome { at: at.clone(), score: score(&m), measured: m };
-        list.into_iter().map(|(p, m)| (p, outcome(m))).collect()
+        list.into_iter().map(|(p, m)| (p, judge(m))).collect()
     }
 }
 
@@ -191,7 +194,7 @@ impl Run<'_> {
                     BatteryRun { health_pct, ..Default::default() }
                 })
             }
-            PartId::Disk(_) => return None,
+            _ => return None,
         })
     }
 
@@ -241,7 +244,7 @@ impl Run<'_> {
         Ctl::new(&self.state.exam.stop, time).rest();
         let s = self.state.snapshot();
         let secs = (time * DEMO_SPEEDUP).as_secs_f64();
-        let one = |p: &PartId| match p {
+        let one = |p: &PartId| Some(match p {
             PartId::Cpu => {
                 Measured::Cpu(CpuRun { secs, vs_base: Some(1.24), vs_peak: Some(0.81), points: 960, ..Default::default() })
             }
@@ -271,8 +274,9 @@ impl Run<'_> {
                 biggest_drop: 1.0,
                 avg_w: Some(31.5),
             }),
-        };
-        step.iter().map(|p| (p.clone(), one(p))).collect()
+            _ => return None,
+        });
+        step.iter().filter_map(|p| Some((p.clone(), one(p)?))).collect()
     }
 }
 

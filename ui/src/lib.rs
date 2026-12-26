@@ -1,6 +1,7 @@
 //! واجهة «فاحص»: Rust بينترجم لـ WebAssembly، وبيحكي مع البرنامج عن طريق أوامر Tauri.
 mod cards;
 mod exam;
+mod hand;
 mod icons;
 mod part;
 mod plot;
@@ -38,12 +39,20 @@ pub fn call(cmd: &'static str) {
     });
 }
 
+#[derive(Serialize)]
+pub struct Nothing {}
+
+/// أمر معه معلومات، وبيستنّى جوابه
+pub async fn ask<R: DeserializeOwned>(cmd: &str, args: impl Serialize) -> Result<R, String> {
+    let args = args.serialize(&serde_wasm_bindgen::Serializer::json_compatible()).map_err(|e| e.to_string())?;
+    let v = invoke(cmd, args).await.map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
+    serde_wasm_bindgen::from_value(v).map_err(|e| e.to_string())
+}
+
 /// أمر بيغيّر الفحص: بنقرأ الحالة على طول، بدون ما نستنّى الدورة الجاية
 pub fn call_with(app: App, cmd: &'static str, args: impl Serialize + 'static) {
     spawn_local(async move {
-        if let Ok(args) = args.serialize(&serde_wasm_bindgen::Serializer::json_compatible()) {
-            let _ = invoke(cmd, args).await;
-        }
+        let _ = ask::<()>(cmd, args).await;
         app.refresh().await;
         app.asked.set(false);
     });
@@ -60,6 +69,8 @@ pub struct App {
     /// كبس «افحص» ولسا ما بلّش
     pub asked: RwSignal<bool>,
     pub stopping: RwSignal<bool>,
+    /// الفحص بالإيد مفتوح
+    pub guide: RwSignal<Option<hand::Guide>>,
 }
 
 impl App {
@@ -73,10 +84,11 @@ impl App {
             minutes: RwSignal::new(10),
             asked: RwSignal::new(false),
             stopping: RwSignal::new(false),
+            guide: RwSignal::new(None),
         }
     }
 
-    async fn refresh(self) -> bool {
+    pub async fn refresh(self) -> bool {
         let Ok(s) = call_for::<Snapshot>("snapshot").await else { return false };
         if s.exam.running.is_none() {
             self.stopping.set(false);
@@ -261,6 +273,7 @@ fn Home(app: App) -> impl IntoView {
                 <PartCard card app/>
             </For>
         </nav>
+        <hand::HandSection app/>
     }
 }
 
@@ -271,7 +284,11 @@ fn Root() -> impl IntoView {
     spawn_local(follow_live(app));
     window_event_listener(leptos::ev::keydown, move |e| {
         if e.key() == "Escape" {
-            app.close();
+            match app.guide.get_untracked() {
+                Some(g) if g.owns_escape() => {}
+                Some(_) => app.guide.set(None),
+                None => app.close(),
+            }
         }
     });
     // زر الرجوع بالماوس
@@ -290,6 +307,7 @@ fn Root() -> impl IntoView {
         }
     });
     let demo = Memo::new(move |_| app.snap.with(|s| s.demo));
+    let guiding = Memo::new(move |_| app.guide.with(Option::is_some));
     view! {
         <header class="top">
             <div class="brand">
@@ -301,9 +319,10 @@ fn Root() -> impl IntoView {
         </header>
         <Show when=move || demo.get()><p class="demo">{T.demo}</p></Show>
         <main>
-            {move || match app.open.get() {
-                Some(card) => view! { <PartPage card app/> }.into_any(),
-                None => view! { <Home app/> }.into_any(),
+            {move || match (guiding.get(), app.open.get()) {
+                (true, _) => view! { <hand::GuidePage app/> }.into_any(),
+                (_, Some(card)) => view! { <PartPage card app/> }.into_any(),
+                _ => view! { <Home app/> }.into_any(),
             }}
         </main>
     }
@@ -312,5 +331,9 @@ fn Root() -> impl IntoView {
 #[wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
-    mount_to_body(Root);
+    if hand::screen::is_test_window() {
+        mount_to_body(hand::screen::ScreenTest);
+    } else {
+        mount_to_body(Root);
+    }
 }

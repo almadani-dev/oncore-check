@@ -97,7 +97,7 @@ impl Card {
         }
     }
 
-    /// اللي الفحص التلقائي بيعرف يفحصه
+    /// القطعة اللي إلها علامة على هالبطاقة
     pub fn part(self, s: &Snapshot) -> Option<PartId> {
         match self {
             Self::Cpu => s.cpu.ready()?.first().map(|_| PartId::Cpu),
@@ -105,6 +105,7 @@ impl Card {
             Self::Disk(i) => s.disks.ready()?.disks.get(i)?.index.map(PartId::Disk),
             Self::Battery => s.battery.ready()?.as_ref().map(|_| PartId::Battery),
             Self::Gpu(i) => s.gpus.ready()?.get(i)?.name.clone().map(PartId::Gpu),
+            Self::Screen(i) => s.monitors.ready()?.get(i).map(Monitor::part),
             _ => None,
         }
     }

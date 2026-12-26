@@ -17,3 +17,32 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde-wasm-bindgen = "0.6.5"
 wasm-bindgen = "=0.2.131"
 wasm-bindgen-futures = "0.4.81"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "AnalyserNode",
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "BaseAudioContext",
+    "Blob",
+    "BlobEvent",
+    "GainNode",
+    "HtmlVideoElement",
+    "Location",
+    "MediaDevices",
+    "MediaRecorder",
+    "MediaStream",
+    "MediaStreamAudioSourceNode",
+    "MediaStreamConstraints",
+    "MediaStreamTrack",
+    "MediaTrackConstraints",
+    "Navigator",
+    "OscillatorNode",
+    "Performance",
+    "StereoPannerNode",
+    "Window",
+] }
