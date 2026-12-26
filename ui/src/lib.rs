@@ -1,5 +1,6 @@
 //! واجهة «فاحص»: Rust بينترجم لـ WebAssembly، وبيحكي مع البرنامج عن طريق أوامر Tauri.
 mod cards;
+mod exam;
 mod icons;
 mod part;
 mod plot;
@@ -14,7 +15,7 @@ use oncore_device::locks::{verdict, Check, Finding};
 use oncore_device::model::{Live, Section, Snapshot};
 use part::{PartPage, Status};
 use plot::{Spark, POINTS};
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Serialize};
 use std::collections::VecDeque;
 use text::{fill, ltr, T};
 use wasm_bindgen::prelude::*;
@@ -22,18 +23,29 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(catch, js_namespace = ["window", "__TAURI__", "core"])]
-    async fn invoke(cmd: &str) -> Result<JsValue, JsValue>;
+    async fn invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
 }
 
 pub async fn call_for<R: DeserializeOwned>(cmd: &str) -> Result<R, String> {
-    let v = invoke(cmd).await.map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
+    let v = invoke(cmd, JsValue::UNDEFINED).await.map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
     serde_wasm_bindgen::from_value(v).map_err(|e| e.to_string())
 }
 
 /// أمر بدون جواب: النتيجة بتطلع بالقراءة الجاية
 pub fn call(cmd: &'static str) {
     spawn_local(async move {
-        let _ = invoke(cmd).await;
+        let _ = invoke(cmd, JsValue::UNDEFINED).await;
+    });
+}
+
+/// أمر بيغيّر الفحص: بنقرأ الحالة على طول، بدون ما نستنّى الدورة الجاية
+pub fn call_with(app: App, cmd: &'static str, args: impl Serialize + 'static) {
+    spawn_local(async move {
+        if let Ok(args) = args.serialize(&serde_wasm_bindgen::Serializer::json_compatible()) {
+            let _ = invoke(cmd, args).await;
+        }
+        app.refresh().await;
+        app.asked.set(false);
     });
 }
 
@@ -44,6 +56,10 @@ pub struct App {
     history: RwSignal<VecDeque<Option<Live>>>,
     open: RwSignal<Option<Card>>,
     scroll: RwSignal<f64>,
+    pub minutes: RwSignal<u32>,
+    /// كبس «افحص» ولسا ما بلّش
+    pub asked: RwSignal<bool>,
+    pub stopping: RwSignal<bool>,
 }
 
 impl App {
@@ -54,7 +70,21 @@ impl App {
             history: RwSignal::new(VecDeque::new()),
             open: RwSignal::new(None),
             scroll: RwSignal::new(0.0),
+            minutes: RwSignal::new(10),
+            asked: RwSignal::new(false),
+            stopping: RwSignal::new(false),
         }
+    }
+
+    async fn refresh(self) -> bool {
+        let Ok(s) = call_for::<Snapshot>("snapshot").await else { return false };
+        if s.exam.running.is_none() {
+            self.stopping.set(false);
+        }
+        if self.snap.with_untracked(|old| *old != s) {
+            self.snap.set(s);
+        }
+        true
     }
 
     pub fn points(self, card: Card, t: Track) -> Signal<Vec<Option<f64>>> {
@@ -107,13 +137,8 @@ async fn follow_snapshot(app: App) {
     loop {
         let rev = app.now.with_untracked(|l| l.as_ref().map(|l| l.rev));
         let settled = app.snap.with_untracked(Snapshot::settled);
-        if !settled || rev != seen {
-            if let Ok(s) = call_for::<Snapshot>("snapshot").await {
-                seen = rev;
-                if app.snap.with_untracked(|old| *old != s) {
-                    app.snap.set(s);
-                }
-            }
+        if (!settled || rev != seen) && app.refresh().await {
+            seen = rev;
         }
         TimeoutFuture::new(if settled { 1000 } else { 250 }).await;
     }
@@ -150,8 +175,10 @@ fn PartCard(card: Card, app: App) -> impl IntoView {
         let t = *t;
         view! { <Show when=move || shown.get()><Spark points=app.points(card, t) unit=t.unit/></Show> }
     });
+    let score = Memo::new(move |_| app.snap.with(|s| exam::footer(card, s)));
+    let testing = Memo::new(move |_| app.snap.with(|s| card.part(s).is_some_and(|p| exam::testing(&p, s))));
     view! {
-        <button class=format!("card part-card {}", card.color()) id=card.id() on:click=move |_| app.show(card)>
+        <button class=format!("card part-card {}", card.color()) class:testing=testing id=card.id() on:click=move |_| app.show(card)>
             <span class="title n"><Icon path=Signal::derive(move || face.get().icon)/>{move || face.get().title}</span>
             <strong class="n">{move || face.get().value}</strong>
             {spark}
@@ -159,6 +186,9 @@ fn PartCard(card: Card, app: App) -> impl IntoView {
                 {move || face.get().lines.into_iter().map(|l| view! { <span>{l}</span> }).collect_view()}
             </span>
             {move || face.get().status.map(|(tone, text)| view! { <Status tone text/> })}
+            {move || score.get().map(|(tone, text)| view! {
+                <span class=format!("score n {}", tone.class())><span>{T.score}</span><b>{text}</b></span>
+            })}
         </button>
     }
 }
@@ -224,6 +254,7 @@ fn Home(app: App) -> impl IntoView {
                 <p class="soft n">{move || machine().1}</p>
             </div>
         </header>
+        <exam::ExamBar app/>
         <LockStrip app/>
         <nav class="grid" aria-label=T.parts>
             <For each=move || app.snap.with(cards::list) key=|c| *c let:card>

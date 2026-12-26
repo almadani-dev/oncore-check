@@ -225,11 +225,10 @@ impl Run<'_> {
         let fresh = last.iter().filter(|d| matches!(d.health, Health::Ready(_))).map(|d| (d.index, d.health.clone()));
         self.state.put_health(fresh.collect());
         last.into_iter()
-            .map(|d| {
-                let is_system = system.is_some_and(|x| x.index == Some(d.index));
-                let kind = found.disks.iter().find(|x| x.index == Some(d.index)).map(DiskKind::of).unwrap_or_default();
-                let read_mbps = system_mbps.filter(|_| is_system).or(d.scan.as_ref().and_then(|s| s.mbps));
-                (PartId::Disk(d.index), Measured::Disk(DiskRun { health: d.health, kind, read_mbps, scan: d.scan }))
+            .filter_map(|d| {
+                let disk = found.disks.iter().find(|x| x.index == Some(d.index))?;
+                let measured = system_mbps.filter(|_| system == Some(disk));
+                Some((PartId::Disk(d.index), Measured::Disk(DiskRun::of(disk, d.health, measured, d.scan))))
             })
             .collect()
     }

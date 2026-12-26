@@ -2,6 +2,7 @@
 use crate::icons;
 use crate::plot::Unit;
 use crate::text::{count, fill, ltr, T};
+use oncore_device::exam::PartId;
 use oncore_device::facts::{clean, short_cpu};
 use oncore_device::health::{DiskHealth, Health, Warning};
 use oncore_device::model::*;
@@ -93,6 +94,18 @@ impl Card {
         match self {
             Self::Disk(i) | Self::Gpu(i) | Self::Screen(i) => i,
             _ => 0,
+        }
+    }
+
+    /// اللي الفحص التلقائي بيعرف يفحصه
+    pub fn part(self, s: &Snapshot) -> Option<PartId> {
+        match self {
+            Self::Cpu => s.cpu.ready()?.first().map(|_| PartId::Cpu),
+            Self::Ram => s.ram.ready().map(|_| PartId::Ram),
+            Self::Disk(i) => s.disks.ready()?.disks.get(i)?.index.map(PartId::Disk),
+            Self::Battery => s.battery.ready()?.as_ref().map(|_| PartId::Battery),
+            Self::Gpu(i) => s.gpus.ready()?.get(i)?.name.clone().map(PartId::Gpu),
+            _ => None,
         }
     }
 

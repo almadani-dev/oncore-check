@@ -106,6 +106,13 @@ pub enum Measured {
     Battery(BatteryRun),
 }
 
+impl DiskRun {
+    /// `measured` سرعة هارد ويندوز المقاسة من قبل. لغيره بناخد سرعة القراءة ورا بعض
+    pub fn of(d: &Disk, health: Health, measured: Option<f64>, scan: Option<Scan>) -> Self {
+        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan }
+    }
+}
+
 impl DiskKind {
     /// ‏RAID وeMMC: ما بنعرف شو الطبيعي إلهم، فما بنحكم على سرعتهم
     pub fn of(d: &Disk) -> Self {
@@ -204,11 +211,11 @@ impl Progress {
     }
 }
 
-/// شو بينفحص بهالجهاز. هارد USB مش من الجهاز (غالباً الفلاشة اللي عليها البرنامج)، فبينفحص من صفحته بس
+/// شو بينفحص بهالجهاز
 pub fn parts(s: &Snapshot) -> Vec<PartId> {
     let cpu = s.cpu.ready().filter(|c| !c.is_empty()).map(|_| PartId::Cpu);
     let ram = s.ram.ready().map(|_| PartId::Ram);
-    let disks = s.disks.ready().into_iter().flat_map(|d| &d.disks).filter(|d| d.bus_type.as_deref() != Some("USB"));
+    let disks = s.disks.ready().into_iter().flat_map(|d| &d.disks);
     let gpus = s.gpus.ready().into_iter().flatten().filter_map(|g| g.name.clone());
     let battery = s.battery.ready().and_then(|b| b.as_ref()).map(|_| PartId::Battery);
     cpu.into_iter()
@@ -324,12 +331,24 @@ mod tests {
         assert_eq!(gpus.len(), 2);
         assert_eq!(parts(&s), [vec![Cpu, Ram, Disk(0)], gpus.clone(), vec![Battery]].concat());
 
-        // فلاشة البرنامج مش من الجهاز
-        let crate::model::Section::Ready(d) = &mut s.disks else { unreachable!() };
-        d.disks.push(Row { index: Some(1), bus_type: Some("USB".into()), ..Default::default() });
         s.battery = crate::model::Section::Ready(None);
         assert_eq!(parts(&s), [vec![Cpu, Ram, Disk(0)], gpus].concat());
         assert_eq!(parts(&Snapshot::default()), []);
+    }
+
+    #[test]
+    fn windows_warning_counts_even_when_the_drive_is_silent() {
+        use crate::health::{DiskHealth, Warning};
+        let run = |windows: &str, warnings: Vec<Warning>| {
+            let d = Row { bus_type: Some("NVMe".into()), health_status: Some(windows.into()), ..Default::default() };
+            let scan = Scan { mbps: Some(2000.0), ..Default::default() };
+            DiskRun::of(&d, Health::Ready(DiskHealth { warnings, ..Default::default() }), None, Some(scan))
+        };
+        let warnings = |r: &DiskRun| if let Health::Ready(h) = &r.health { h.warnings.clone() } else { vec![] };
+        let ok = run("Healthy", vec![]);
+        assert_eq!((warnings(&ok), ok.kind, ok.read_mbps), (vec![], DiskKind::Nvme, Some(2000.0)));
+        assert_eq!(warnings(&run("Unhealthy", vec![])), [Warning::Predicted]);
+        assert_eq!(warnings(&run("Warning", vec![Warning::Spare])), [Warning::Spare]);
     }
 
     #[test]

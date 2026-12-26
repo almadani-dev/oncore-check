@@ -1,5 +1,6 @@
 //! صفحة القطعة: أرقامها ورسمها وكل تفاصيلها.
 use crate::cards::*;
+use crate::exam::Verdict;
 use crate::icons::{self, Icon};
 use crate::plot::Chart;
 use crate::text::{count, fill, ltr, thousands, T};
@@ -313,6 +314,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
         }
     };
     let measuring = Memo::new(move |_| app.snap.with(|s| s.speed == Section::Reading));
+    let examining = Memo::new(move |_| app.snap.with(|s| s.exam.running.is_some()));
     let speed = Memo::new(move |_| app.snap.with(|s| has_speed(card, s)));
     let asleep = Memo::new(move |_| {
         let Card::Gpu(i) = card else { return false };
@@ -353,7 +355,8 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
                 {extra(card, app)}
             </div>
             {notes_view(true)}
-            <Show when=move || needs_admin.get()>
+            <Verdict card app/>
+            <Show when=move || needs_admin.get() && !examining.get()>
                 <div class="card ask">
                     <p>{T.read_health_why}</p>
                     <button class="main" on:click=move |_| call("read_health")>{T.read_health}</button>
@@ -375,7 +378,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             </Show>
             {notes_view(false)}
             <Show when=move || speed.get()>
-                <button class="ghost" disabled=move || measuring.get() on:click=move |_| call("measure_speed")>
+                <button class="ghost" disabled=move || measuring.get() || examining.get() on:click=move |_| call("measure_speed")>
                     {move || if measuring.get() { T.measuring } else { T.measure_again }}
                 </button>
             </Show>
