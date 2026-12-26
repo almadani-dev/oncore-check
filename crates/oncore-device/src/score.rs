@@ -364,4 +364,9 @@ mod tests {
         assert_eq!(average(&[s(None)]), None);
         assert_eq!([59, 60, 79, 80].map(word), [Word::Bad, Word::Watch, Word::Watch, Word::Good]);
     }
+
+    #[test]
+    fn a_card_that_did_not_run_has_no_class() {
+        assert_eq!(score(&Measured::Gpu(GpuRun::default())), Score::default());
+    }
 }

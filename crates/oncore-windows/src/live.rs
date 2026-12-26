@@ -166,6 +166,7 @@ impl LiveReader {
                 })
                 .collect(),
             net: self.net(),
+            exam: None,
         }
     }
 

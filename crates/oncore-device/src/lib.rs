@@ -8,3 +8,4 @@ pub mod kernels;
 pub mod locks;
 pub mod model;
 pub mod score;
+pub mod sequence;

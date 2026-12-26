@@ -1,5 +1,9 @@
 //! الفحص التلقائي: شو بينقاس لكل قطعة، وكم حصتها من الوقت.
-use crate::{health::Health, model::Disk, score::Score};
+use crate::{
+    health::Health,
+    model::{Disk, Snapshot},
+    score::Score,
+};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -176,7 +180,10 @@ impl Exam {
     }
 
     /// نتيجة جديدة بدل القديمة لنفس القطعة
-    pub fn record(&mut self, _part: PartId, _outcome: Outcome) {}
+    pub fn record(&mut self, part: PartId, outcome: Outcome) {
+        self.results.retain(|(p, _)| *p != part);
+        self.results.push((part, outcome));
+    }
 }
 
 /// التقدّم بكل الفحص
@@ -186,18 +193,46 @@ pub struct Progress {
     pub left_s: u32,
 }
 
-pub fn prompt(_step: &[PartId], _first: bool, _online: Option<bool>) -> Option<Prompt> {
-    None
+impl Progress {
+    /// `done` الخطوات اللي خلصت، و`now` كم مضى من الخطوة الحالية
+    pub fn new(_total: Duration, _done: Duration, _now: Duration, _step: Duration) -> Self {
+        Self::default()
+    }
+}
+
+/// شو بينفحص بهالجهاز
+pub fn parts(_s: &Snapshot) -> Vec<PartId> {
+    vec![]
+}
+
+pub fn prompt(step: &[PartId], first: bool, online: Option<bool>) -> Option<Prompt> {
+    match online? {
+        true => step.contains(&PartId::Battery).then_some(Prompt::Unplug),
+        false => (first && !step.contains(&PartId::Battery)).then_some(Prompt::PlugIn),
+    }
 }
 
 /// بطارية قربت تخلص بدون شاحن: الفحص ممكن يطفي الجهاز
-pub fn too_low(_online: Option<bool>, _pct: Option<f64>) -> bool {
-    false
+pub fn too_low(online: Option<bool>, pct: Option<f64>) -> bool {
+    online == Some(false) && pct.is_some_and(|p| p < 15.0)
 }
 
 /// خطوات الفحص بالترتيب ومدة كل وحدة. البطارية آخر إشي لأنها بدها فصل الشاحن
 pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(Vec<PartId>, Duration)> {
-    vec![(parts.to_vec(), Duration::from_secs(minutes as u64))]
+    let some = |f: fn(&PartId) -> bool| parts.iter().filter(|p| f(p)).cloned().collect::<Vec<_>>();
+    let gpus = some(|p| matches!(p, PartId::Gpu(_)));
+    let each_gpu = 20.0 / gpus.len().max(1) as f64;
+    [
+        (some(|p| matches!(p, PartId::Disk(_))), 15.0),
+        (some(|p| *p == PartId::Ram), 30.0),
+        (some(|p| *p == PartId::Cpu), 25.0),
+    ]
+    .into_iter()
+    .chain(gpus.into_iter().map(|g| (vec![g], each_gpu)))
+    .chain([(some(|p| *p == PartId::Battery), 10.0)])
+    .filter(|(step, _)| !step.is_empty())
+    .map(|(step, share)| (step, Duration::from_secs_f64(minutes as f64 * 60.0 * share / 100.0)))
+    .collect()
 }
 
 #[cfg(test)]
@@ -265,6 +300,30 @@ mod tests {
         assert_eq!(e.results.len(), 2);
         assert_eq!(e.result(&Ram).unwrap().at, "3");
         assert_eq!(e.result(&Battery), None);
+    }
+
+    #[test]
+    fn parts_come_from_the_machine() {
+        let text = include_str!("../../../fixtures/hp-victus.json");
+        let mut s = Snapshot::from(serde_json::from_str::<crate::model::Device>(text).unwrap());
+        let gpus: Vec<_> = s.gpus.ready().unwrap().iter().map(|g| Gpu(g.name.clone().unwrap())).collect();
+        assert_eq!(gpus.len(), 2);
+        assert_eq!(parts(&s), [vec![Cpu, Ram, Disk(0)], gpus.clone(), vec![Battery]].concat());
+
+        // فلاشة البرنامج مش من الجهاز
+        let crate::model::Section::Ready(d) = &mut s.disks else { unreachable!() };
+        d.disks.push(Row { index: Some(1), bus_type: Some("USB".into()), ..Default::default() });
+        s.battery = crate::model::Section::Ready(None);
+        assert_eq!(parts(&s), [vec![Cpu, Ram, Disk(0)], gpus].concat());
+        assert_eq!(parts(&Snapshot::default()), []);
+    }
+
+    #[test]
+    fn progress_never_runs_past_the_step() {
+        let s = Duration::from_secs;
+        assert_eq!(Progress::new(s(600), s(90), s(60), s(180)), Progress { pct: 25.0, left_s: 450 });
+        assert_eq!(Progress::new(s(600), s(90), s(999), s(180)), Progress { pct: 45.0, left_s: 330 });
+        assert_eq!(Progress::new(s(0), s(0), s(0), s(0)), Progress { pct: 100.0, left_s: 0 });
     }
 
     #[test]
