@@ -163,6 +163,8 @@ dt{color:var(--soft);overflow-wrap:normal}
 dd{font-weight:500;text-align:end}
 
 /* الفحص بالإيد */
+/* ملء الشاشة عن جد: بدون مكان شريط النزول */
+html:has(.touch,.stage){scrollbar-gutter:auto;overflow:hidden}
 .hand{margin-top:30px;display:grid;gap:14px}
 .small-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .hand-card{display:grid;gap:6px;text-align:start;padding:13px 16px;font-size:15px;transition:border-color .15s,background-color .15s}
@@ -191,7 +193,7 @@ progress:indeterminate{background:linear-gradient(90deg,transparent,var(--acc),t
 .key.out{background:none;border-style:dashed;color:var(--soft);opacity:.65}
 
 .pad{height:min(38vh,320px);display:grid;place-items:center;user-select:none;touch-action:none}
-.touch{position:fixed;inset:0;z-index:5;display:grid;grid-template:repeat(8,1fr)/repeat(12,1fr);gap:2px;background:var(--bg);touch-action:none;user-select:none}
+.guide .touch{position:fixed;inset:0;margin:0;z-index:5;display:grid;grid-template:repeat(8,1fr)/repeat(12,1fr);gap:2px;background:var(--bg);touch-action:none;user-select:none}
 .touch i{background:var(--up)}
 .touch i.on{background:var(--acc)}
 .touch-say{position:absolute;inset:0;margin:auto;width:33.3%;height:25%;display:grid;place-content:center;gap:10px;text-align:center}

@@ -28,6 +28,8 @@
 | **الشاشات الخارجية** | بتطلع لحالها أول ما تنشبك: الحجم، سنة الصنع، وإذا شغالة أقل من قدرتها |
 | **قياس سرعة خفيف** | المعالج والرام والهارد، حوالي 6 ثواني |
 | **فحص تلقائي** | 5 أو 10 أو 20 دقيقة لكل الجهاز، أو قطعة لحالها: الهارد، الرام، المعالج، كروت الشاشة، والبطارية |
+| **فحص الشاشة** | شاشة اللابتوب، أو شاشة خارجية لحالها: ألوان وحركة ملء الشاشة، وأنت بتعلّم البكسل الميت وبتجاوب شو شفت. ومعه قياس التردد الحقيقي |
+| **فحص بإيدك** | الكيبورد، التاتش، اللمس، السماعات، المايك، الكاميرا، الواي فاي، البلوتوث، والمنافذ. خطوة خطوة، وبتقدر تتخطّى |
 | **علامة من 100 لكل قطعة** | مع السبب، وجنبها تصنيف للقوة، ومعدل للجهاز كله. تجريبية لحد ما تنضبط على أجهزة معروفة |
 
 بينفحص على ويندوز بشكل تلقائي مع كل تعديل، ولسا ما انجرّب على أجهزة كفاية.
@@ -36,13 +38,12 @@
 
 | | |
 |---|---|
-| **فحص الشاشات** | شاشة اللابتوب، أو شاشة خارجية لحالها: بكسل ميت، تسريب إضاءة، ألوان، وحركة |
-| **فحص بإيدك** | الكيبورد، التاتش، السماعات، المايك، الكاميرا، والمنافذ |
 | **تقرير** | PDF للزبون، وجدول إكسل لكل الأجهزة اللي فحصتها |
 
 ## خصوصيتك وأمان الجهاز
 
-- ما بيبعت شي لأي مكان، وما بدّه حساب.
+- ما بيبعت شي لأي مكان، وما بدّه حساب. فحص الواي فاي بيحكي مع الراوتر تبعك بس.
+- صوتك وصورتك والأزرار اللي بتكبسها ما بتنحفظ: بتروح أول ما تطلع من الصفحة. والبلوتوث بيعدّ الأجهزة القريبة، بدون أسماء.
 - الهارد قراءة بس: ما بيكتب عليه إلا الملف اللي بتطلب تحفظه، وما بيفتح ملفاتك.
 - بيطلب موافقة المدير لإشي واحد: قراءة صحة الهارد أول ما يفتح، وفحصه وقت الفحص. إذا قلت لأ، الباقي بيشتغل عادي.
 - ما بيركّب تعريفات ولا برامج على الجهاز.
@@ -102,17 +103,17 @@ cargo test --release --workspace --exclude oncore-ui
 - External monitors appear as soon as they are plugged in
 - A light speed test of the CPU, memory and system disk
 - An automatic test of 5, 10 or 20 minutes for the whole machine, or a single part: disks, memory, CPU, GPUs and battery
+- A screen test for the laptop panel or an external monitor: full-screen colours and motion, you mark dead pixels and answer what you saw, and it measures the real refresh rate
+- Guided checks, step by step: keyboard, touchpad, touch, speakers, microphone, camera, Wi-Fi, Bluetooth and ports
 - A condition score out of 100 per part with its reasons, a separate performance class, and an overall average. Scores are provisional until calibrated on known machines
 
 It is built and checked on Windows with every change, but has not been tried on enough real machines yet.
 
 **Planned**
 
-- Screen tests for the laptop panel or an external monitor: dead pixels, backlight bleed, colours, motion
-- Guided keyboard, touchpad, speaker, microphone, camera and port tests
 - A PDF report and an Excel log
 
-**Safe by design:** nothing leaves the computer, disks are read-only, and no drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
+**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Disks are read-only, and no drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
 
 **Requirements:** Windows 10 or 11, 64-bit. A clean, never-updated Windows 10 may lack Microsoft's [WebView2](https://go.microsoft.com/fwlink/p/?LinkId=2124703); the app tells you if it does.
 

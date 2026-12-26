@@ -154,7 +154,9 @@ pub fn ScreenTest() -> impl IntoView {
         <Show when=move || at.get() != ASKING fallback=move || view! { <Questions part marks hz/> }>
             <div class=move || format!("stage {}", stage().0) class:marking=move || marking.get() class:still=move || !awake.get()
                 on:click=clicked on:pointermove=move |_| wake()>
-                <Show when=move || stage().0 == "words"><p>{T.sample}</p><p dir="ltr">{T.sample_latin}</p></Show>
+                <Show when=move || stage().0 == "words">
+                    {(0..6).map(|_| view! { <p>{T.sample}</p><p dir="ltr">{T.sample_latin}</p> }).collect_view()}
+                </Show>
                 <Show when=move || stage().0 == "motion"><i></i><i></i><i></i></Show>
                 {move || marks.get().into_iter().map(|(x, y)| view! { <s style=format!("left:{x}px;top:{y}px")></s> }).collect_view()}
                 <div class="card tools" class:off=move || !awake.get() on:click=move |e: MouseEvent| e.stop_propagation()>

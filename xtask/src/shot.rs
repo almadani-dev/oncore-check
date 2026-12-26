@@ -19,6 +19,29 @@ struct Page {
 }
 
 impl Page {
+    fn open(which: fn(&str) -> bool) -> Res<Self> {
+        let url = wait_for("فتح الواجهة", || page_url(which).ok())?;
+        let stream = TcpStream::connect(addr())?;
+        stream.set_read_timeout(Some(Duration::from_secs(20)))?;
+        let mut p = Page { ws: tungstenite::client(url, stream)?.0, id: 0, errors: vec![] };
+        p.send("Runtime.enable", json!({}))?;
+        p.send("Log.enable", json!({}))?;
+        Ok(p)
+    }
+
+    fn click(&mut self, id: &str) -> Res<Value> {
+        self.eval(&format!("document.getElementById('{id}')?.click()"))
+    }
+
+    fn wait(&mut self, what: &str, js: &str) -> Res {
+        wait_for(what, || self.eval(js).ok().filter(|v| v == true)).map(|_| ())
+    }
+
+    fn save(&mut self, file: &Path) -> Res {
+        let png = self.send("Page.captureScreenshot", json!({"format": "png"}))?;
+        Ok(fs::write(file, BASE64_STANDARD.decode(png["data"].as_str().ok_or("png")?)?)?)
+    }
+
     fn send(&mut self, method: &str, params: Value) -> Res<Value> {
         self.id += 1;
         self.ws.send(Message::text(
@@ -57,7 +80,12 @@ impl Page {
     }
 }
 
-fn page_url() -> Res<String> {
+/// نافذة فحص الشاشة عنوانها فيه `screen=`
+fn is_test(url: &str) -> bool {
+    url.contains("screen=")
+}
+
+fn page_url(which: fn(&str) -> bool) -> Res<String> {
     let addr = addr();
     let mut s = TcpStream::connect(&addr)?;
     s.set_read_timeout(Some(Duration::from_secs(3)))?;
@@ -74,7 +102,7 @@ fn page_url() -> Res<String> {
     )?;
     let page =
         list.as_array().ok_or("list")?.iter().find(|p| {
-            p["type"] == "page" && p["url"].as_str().is_some_and(|u| u.contains("tauri"))
+            p["type"] == "page" && p["url"].as_str().is_some_and(|u| u.contains("tauri") && which(u))
         });
     Ok(page
         .and_then(|p| p["webSocketDebuggerUrl"].as_str())
@@ -92,39 +120,55 @@ fn wait_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> Res<T> {
     Err(format!("{what}: ما صار خلال 30 ثانية").into())
 }
 
+const LEAVE_GUIDE: &str = "document.querySelector('.guide .acts .ghost')?.click()";
+
+/// نافذة فحص الشاشة: بتفتح لحالها، بتغطّي الشاشة كلها، وبتتسكّر بـ Esc
+fn screen_test(p: &mut Page, dir: &Path) -> Res {
+    p.eval("document.querySelector('.part .ghost')?.click()")?;
+    p.wait("الرجوع", "!!document.getElementById('hand-Panel')")?;
+    p.click("hand-Panel")?;
+    p.wait("صفحة الشاشة", "!!document.getElementById('open-screen')")?;
+    p.click("open-screen")?;
+    let mut t = Page::open(is_test)?;
+    t.wait("فحص الشاشة", "!!document.querySelector('.stage')")?;
+    sleep(Duration::from_secs(1));
+    if t.eval("innerWidth < screen.width || innerHeight < screen.height")? == true {
+        let size = t.eval("`${innerWidth}x${innerHeight} من ${screen.width}x${screen.height}`")?;
+        p.errors.push(format!("فحص الشاشة مش مغطّيها: {size}"));
+    }
+    t.save(&dir.join("screen-test.png"))?;
+    p.errors.append(&mut t.errors);
+    let esc = |kind| json!({"type": kind, "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27});
+    // ما في جواب: النافذة بتتسكّر أول ما ينكبس
+    let _ = t.send("Input.dispatchKeyEvent", esc("keyDown"));
+    wait_for("تسكير فحص الشاشة", || page_url(is_test).is_err().then_some(()))?;
+    p.wait("الزر بعد التسكير", "document.getElementById('open-screen')?.disabled === false")
+}
+
 pub fn run(dir: &Path) -> Res {
-    let url = wait_for("فتح الواجهة", || page_url().ok())?;
-    let stream = TcpStream::connect(addr())?;
-    stream.set_read_timeout(Some(Duration::from_secs(20)))?;
-    let mut p = Page {
-        ws: tungstenite::client(url, stream)?.0,
-        id: 0,
-        errors: vec![],
-    };
-    p.send("Runtime.enable", json!({}))?;
-    p.send("Log.enable", json!({}))?;
-    wait_for("أول قراءة", || {
-        p.eval("document.body.dataset.ready === '1'")
-            .ok()
-            .filter(|v| v == true)
-    })?;
+    let mut p = Page::open(|u| !is_test(u))?;
+    p.wait("أول قراءة", "document.body.dataset.ready === '1'")?;
     // عشان يبيّن رسم آخر دقيقة
     sleep(Duration::from_secs(10));
     fs::create_dir_all(dir)?;
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if demo { &["home", "running", "done", "cpu"] } else { &["real"] };
+    let pages: &[&str] = if demo { &["home", "running", "done", "keyboard", "speakers", "ports", "cpu"] } else { &["real"] };
     for page in pages {
         // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
         let (click, shown) = match *page {
             "running" => ("exam-all", ".exam.running"),
             "done" => ("", ".avg"),
+            "keyboard" => ("hand-Keyboard", ".board"),
+            "speakers" => ("hand-Speakers", ".guide .card"),
+            "ports" => ("hand-Ports", ".stepper"),
             "cpu" => ("card-Cpu", ".mark"),
             _ => ("", "main"),
         };
-        p.eval(&format!("document.getElementById('{click}')?.click()"))?;
-        wait_for(page, || p.eval(&format!("!!document.querySelector('{shown}')")).ok().filter(|v| v == true))?;
+        p.eval(LEAVE_GUIDE)?;
+        p.click(click)?;
+        p.wait(page, &format!("!!document.querySelector('{shown}')"))?;
         for theme in if demo { &["dark", "light"][..] } else { &["dark"] } {
             p.send(
                 "Emulation.setEmulatedMedia",
@@ -144,14 +188,14 @@ pub fn run(dir: &Path) -> Res {
                 // الصفحة كلها بصورة وحدة
                 let full = p.eval("document.documentElement.scrollHeight")?.as_i64().unwrap_or(860);
                 size(&mut p, full.clamp(860, 4000))?;
-                let png = p.send("Page.captureScreenshot", json!({"format": "png"}))?;
-                fs::write(
-                    dir.join(format!("{page}-{theme}-{w}.png")),
-                    BASE64_STANDARD.decode(png["data"].as_str().ok_or("png")?)?,
-                )?;
+                p.save(&dir.join(format!("{page}-{theme}-{w}.png")))?;
                 count += 1;
             }
         }
+    }
+    if demo {
+        screen_test(&mut p, dir)?;
+        count += 1;
     }
     if !p.errors.is_empty() {
         return Err(p.errors.join("\n").into());

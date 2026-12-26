@@ -1,6 +1,6 @@
 //! كل زر بينكبس بيضوّي. بنعرف مين انكبس بس، بدون ترتيب.
 use super::{Done, Finish};
-use crate::text::{fill, T};
+use crate::text::{fill, ltr, T};
 use crate::App;
 use leptos::ev::{keydown, keyup, KeyboardEvent};
 use leptos::prelude::*;
@@ -44,7 +44,7 @@ pub fn Keyboard(app: App, done: Done) -> impl IntoView {
         }
     };
     let row = move |r: &'static [Key]| view! { <div class="keys-row">{r.iter().map(key).collect_view()}</div> };
-    let left = Memo::new(move |_| keys.with(|k| k.dead().join("  ")));
+    let left = Memo::new(move |_| keys.with(|k| k.dead()).join("  "));
     let pressed = Memo::new(move |_| keys.with(|k| k.result().pressed));
     view! {
         <section class="card keys" dir="ltr">
@@ -59,7 +59,7 @@ pub fn Keyboard(app: App, done: Done) -> impl IntoView {
                     } else if left.with(String::is_empty) {
                         T.keys_all.to_string()
                     } else {
-                        fill(T.keys_left, &[&left.get()])
+                        fill(T.keys_left, &[&ltr(left.get())])
                     }
                 }}</p>
                 <p class="soft small">{T.keys_absent}</p>
