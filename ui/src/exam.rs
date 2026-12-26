@@ -124,6 +124,7 @@ fn reason(r: &Reason) -> (Tone, String) {
         Reason::PictureMarks => (Bad, T.why_marks.into()),
         Reason::PictureBlack => (Bad, T.why_black.into()),
         Reason::NotConnected => (Quiet, T.wifi_off.into()),
+        Reason::RouterSilent => (Quiet, T.wifi_silent.into()),
         Reason::Lost { lost: 0, sent } => (Good, fill(T.why_lost_none, &[&sent.to_string()])),
         Reason::Lost { lost, sent } => (Warn, fill(T.why_lost_some, &[&lost.to_string(), &sent.to_string()])),
         Reason::RouterReply(ms) => (Quiet, fill(T.why_reply, &[&ltr(format!("{ms:.0} ms"))])),

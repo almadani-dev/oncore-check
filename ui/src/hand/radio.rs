@@ -46,8 +46,9 @@ fn Listen<F: Future<Output = Result<Measured, &'static str>> + 'static>(
 pub fn Wifi(done: Done) -> impl IntoView {
     let run = || async {
         match ask::<WifiRun>("wifi_test", Nothing {}).await {
-            Ok(w) if w.sent > 0 => Ok(Measured::Wifi(w)),
-            Ok(_) => Err(T.wifi_off),
+            Ok(w) if w.sent == 0 => Err(T.wifi_off),
+            Ok(w) if w.lost == w.sent => Err(T.wifi_silent),
+            Ok(w) => Ok(Measured::Wifi(w)),
             Err(_) => Err(T.radio_failed),
         }
     };

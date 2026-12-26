@@ -60,6 +60,7 @@ pub enum Reason {
     PictureMarks,
     PictureBlack,
     NotConnected,
+    RouterSilent,
     Lost { lost: u32, sent: u32 },
     RouterReply(f64),
     Signal(u8),
@@ -556,10 +557,12 @@ mod tests {
     #[test]
     fn radios_and_ports() {
         let wifi = |sent, lost| score(&Measured::Wifi(WifiRun { sent, lost, avg_ms: Some(3.0), signal_bars: Some(4) }));
-        for (lost, want) in [(0, 100), (1, 70), (4, 70), (5, 40), (40, 40)] {
+        for (lost, want) in [(0, 100), (1, 70), (4, 70), (5, 40), (39, 40)] {
             assert_eq!(wifi(40, lost).points, Some(want), "{lost}");
         }
         assert_eq!((wifi(0, 0).points, wifi(0, 0).reasons), (None, vec![Reason::NotConnected]));
+        // راوتر ما بيجاوب على هالسؤال: مش عيب بالكرت
+        assert_eq!((wifi(40, 40).points, wifi(40, 40).reasons), (None, vec![Reason::RouterSilent]));
         let bluetooth = |found| points(Measured::Bluetooth(BluetoothRun { found }));
         assert_eq!((bluetooth(1), bluetooth(0)), (Some(100), None));
         let ports = |worked, failed| points(Measured::Ports(PortsRun { worked, failed }));
