@@ -4,7 +4,7 @@ use crate::icons::{self, Icon};
 use crate::text::{fill, ltr, T};
 use gloo_timers::future::TimeoutFuture;
 use js_sys::{ArrayBuffer, Promise};
-use leptos::prelude::*;
+use leptos::prelude::{window, *};
 use leptos::task::spawn_local;
 use oncore_device::exam::Measured;
 use oncore_device::hand::{Sound, SpeakersRun};

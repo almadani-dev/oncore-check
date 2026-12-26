@@ -174,7 +174,14 @@ pub fn steps(s: &Snapshot, touch: bool) -> Vec<PartId> {
 
 /// تردد الشاشة من أوقات رسم الصور ورا بعض (ميلي ثانية)
 pub fn refresh_rate(frames: &[f64]) -> Option<f64> {
-    todo!("{frames:?}")
+    let steps: Vec<f64> = frames.windows(2).map(|w| w[1] - w[0]).collect();
+    let mut sorted = steps.clone();
+    sorted.sort_by(f64::total_cmp);
+    let usual = *sorted.get(steps.len() / 2)?;
+    // إطار متأخر معناه المعالج انشغل، مش إنه الشاشة أبطأ
+    let kept: Vec<f64> = steps.into_iter().filter(|s| *s <= usual * 1.5).collect();
+    let mean = kept.iter().sum::<f64>() / kept.len() as f64;
+    (kept.len() >= 20 && mean > 0.0).then(|| 1000.0 / mean)
 }
 
 #[cfg(test)]
