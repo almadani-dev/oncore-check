@@ -43,6 +43,17 @@ impl Control {
         self.skip.store(true, SeqCst);
     }
 
+    /// بطارية شبه فاضية وقطعة عم تنفحص. قبلها دور السؤال عن الشاحن، مش الإيقاف
+    fn in_danger(&self, (online, pct): (Option<bool>, Option<f64>)) -> bool {
+        too_low(online, pct) && !self.stop.load(SeqCst)
+    }
+
+    fn begin(&self, step: Duration) {
+        let mut c = lock(&self.clock);
+        c.step = step;
+        c.since = Some(Instant::now());
+    }
+
     pub fn progress(&self) -> Option<Progress> {
         let c = lock(&self.clock);
         let now = c.since.map_or(Duration::ZERO, |s| s.elapsed());
@@ -119,7 +130,6 @@ impl Bench for Run<'_> {
     }
 
     fn measure(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Outcome)> {
-        self.begin(time);
         let list = if self.state.snapshot().demo {
             self.demo(step, time)
         } else if step.iter().any(|p| matches!(p, PartId::Disk(_))) {
@@ -139,19 +149,10 @@ impl Bench for Run<'_> {
 }
 
 impl Run<'_> {
-    fn begin(&self, step: Duration) {
-        let mut c = lock(&self.state.exam.clock);
-        c.step = step;
-        c.since = Some(Instant::now());
-    }
-
     /// البطارية وصلت لحد خطر والفحص شغال: بنوقف قبل ما ينطفي الجهاز
     fn guard(&self) {
         while self.state.exam.on() {
-            let (online, pct) = self.power();
-            // وقت السؤال بنستنّاه يشبك الشاحن
-            let asking = self.state.snapshot().exam.running.is_some_and(|r| r.prompt.is_some());
-            if too_low(online, pct) && !asking && !self.stopped() {
+            if self.state.exam.in_danger(self.power()) {
                 self.change(|e| e.notice = Some(Notice::LowBattery));
                 self.state.exam.stop();
             }
@@ -164,6 +165,7 @@ impl Run<'_> {
     }
 
     fn one(&self, part: &PartId, time: Duration) -> Option<Measured> {
+        self.state.exam.begin(time);
         let (s, ctl, on_battery) = (self.state.snapshot(), Ctl::new(&self.state.exam.stop, time), self.on_battery());
         Some(match part {
             PartId::Cpu => {
@@ -211,7 +213,7 @@ impl Run<'_> {
             let each = |now: &[disk::Scanned]| {
                 // وقت سؤال المدير ما بينحسب
                 if !std::mem::replace(&mut started, true) {
-                    self.begin(time);
+                    self.state.exam.begin(time);
                 }
                 last = now.to_vec();
                 !self.stopped()
@@ -235,6 +237,7 @@ impl Run<'_> {
 
     /// أرقام تمثيلية، وفوقها دايماً شريط «بيانات تجريبية»
     fn demo(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Measured)> {
+        self.state.exam.begin(time);
         Ctl::new(&self.state.exam.stop, time).rest();
         let s = self.state.snapshot();
         let secs = (time * DEMO_SPEEDUP).as_secs_f64();
@@ -270,5 +273,21 @@ impl Run<'_> {
             }),
         };
         step.iter().map(|p| (p.clone(), one(p))).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn low_battery_stops_only_a_running_measurement() {
+        let (c, low) = (Control::default(), (Some(false), Some(10.0)));
+        assert!(!c.in_danger(low), "لسا ما سألنا عن الشاحن");
+        c.begin(Duration::from_secs(60));
+        assert!(c.in_danger(low));
+        assert!(!c.in_danger((Some(true), Some(10.0))) && !c.in_danger((Some(false), Some(50.0))));
+        c.stop();
+        assert!(!c.in_danger(low), "وقف من قبل");
     }
 }

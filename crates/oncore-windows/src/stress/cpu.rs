@@ -59,7 +59,7 @@ impl Performance {
             PdhCollectQueryData(self.0) == 0 && PdhGetFormattedCounterValue(self.1, PDH_FMT_DOUBLE, None, &mut v) == 0
         };
         // جهاز وهمي بيعطي صفر
-        ok.then(|| unsafe { v.Anonymous.doubleValue } / 100.0).filter(|v| *v > 0.05)
+        ok.then_some(unsafe { v.Anonymous.doubleValue } / 100.0).filter(|v| *v > 0.05)
     }
 }
 
