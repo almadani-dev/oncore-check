@@ -32,7 +32,7 @@
 | **فحص بإيدك** | الكيبورد، التاتش، اللمس، السماعات، المايك، الكاميرا، الواي فاي، البلوتوث، والمنافذ. خطوة خطوة، وبتقدر تتخطّى |
 | **علامة من 100 لكل قطعة** | مع السبب، وجنبها تصنيف للقوة، ومعدل للجهاز كله. تجريبية لحد ما تنضبط على أجهزة معروفة |
 | **شو بيستاهل يتصلّح أو يتبدّل** | نصيحة لكل مشكلة، وإذا الهارد القديم أو الرام القليلة مبطّئين الجهاز |
-| **حفظ وتقرير** | النتيجة بتنحفظ جنب البرنامج، ومعها تقرير PDF بصفحة للزبون |
+| **حفظ وتقرير** | النتيجة بتنحفظ جنب البرنامج، ومعها تقرير PDF للزبون |
 | **مقارنة** | نفس الجهاز قبل التصليح وبعده، أو جهازين جنب بعض |
 | **جدول إكسل** | سطر لكل جهاز فحصته، وورقة لحالها للشاشات |
 
@@ -106,7 +106,7 @@ cargo test --release --workspace --exclude oncore-ui
 - A screen test for the laptop panel or an external monitor: full-screen colours and motion, you mark dead pixels and answer what you saw, and it measures the real refresh rate
 - Guided checks, step by step: keyboard, touchpad, touch, speakers, microphone, camera, Wi-Fi, Bluetooth and ports
 - Advice on what is worth repairing or replacing
-- Saved results next to the app, with a one-page PDF report for the customer
+- Saved results next to the app, with a PDF report for the customer
 - Side-by-side comparison: the same machine before and after a repair, or two machines
 - An Excel sheet with one row per machine, and a separate sheet for monitors
 - A condition score out of 100 per part with its reasons, a separate performance class, and an overall average. Scores are provisional until calibrated on known machines

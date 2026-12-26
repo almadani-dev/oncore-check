@@ -26,7 +26,7 @@ pub struct Sheet {
 
 /// علامات الاتجاه للشاشة بس: بالإكسل بتخرّب البحث والنسخ
 fn text(s: impl AsRef<str>) -> Cell {
-    let s: String = s.as_ref().chars().filter(|c| !('\u{2066}'..='\u{2069}').contains(c)).collect();
+    let s: String = s.as_ref().chars().filter(|c| !matches!(c, '\u{200E}' | '\u{200F}' | '\u{2066}'..='\u{2069}')).collect();
     if s.is_empty() { Cell::Empty } else { Cell::Text(s) }
 }
 

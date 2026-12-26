@@ -197,7 +197,7 @@ pub fn close_answer(app: AppHandle, s: Shared, leave: bool) {
 pub fn guard(window: &WebviewWindow, state: Arc<State>) {
     window.on_window_event(move |e| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-            if state.unsaved() {
+            if state.unsaved() && !state.insists() {
                 api.prevent_close();
                 state.closing(true);
             }

@@ -46,7 +46,7 @@ pub struct Bios {
     pub version: Option<String>,
     pub date: Option<String>,
     pub has_serial: bool,
-    /// للعرض على الشاشة بس. ما بينحفظ بأي ملف: `Device::for_capture`
+    /// بينحفظ مع النتيجة اللي المستخدم طلب يحفظها. وما بيطلع بملف التطوير: `Device::for_capture`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub serial: Option<String>,
 }

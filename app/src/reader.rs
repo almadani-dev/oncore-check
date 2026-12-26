@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::thread::{sleep, spawn, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(10);
 const SPEED_LIMIT: Duration = Duration::from_secs(30);
@@ -32,7 +32,8 @@ pub struct State {
     /// ملفات هالتشغيلة
     pub files: Mutex<Vec<(About, PathBuf)>>,
     pub report: Mutex<Option<Report>>,
-    closing: AtomicBool,
+    /// من متى سألناه قبل التسكير
+    closing: Mutex<Option<Instant>>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -76,7 +77,13 @@ impl State {
     }
 
     pub fn closing(&self, asked: bool) {
-        self.closing.store(asked, SeqCst);
+        let mut c = lock(&self.closing);
+        *c = asked.then(|| c.unwrap_or_else(Instant::now));
+    }
+
+    /// السؤال قدامه من زمان ورجع كبس تسكير. ممكن الواجهة علّقت، وما بنحبسه
+    pub fn insists(&self) -> bool {
+        lock(&self.closing).is_some_and(|t| t.elapsed() > Duration::from_secs(5))
     }
 
     /// قياس السرعة أو سؤال المدير لسا شغال
@@ -90,7 +97,7 @@ impl State {
             if snapshot.demo { demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot) } else { self.read_live() };
         live.rev = self.rev.load(SeqCst);
         live.exam = self.exam.progress();
-        live.closing = self.closing.load(SeqCst);
+        live.closing = lock(&self.closing).is_some();
         live
     }
 
