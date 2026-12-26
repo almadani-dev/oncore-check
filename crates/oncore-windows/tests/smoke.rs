@@ -108,10 +108,22 @@ fn gpu_load_keeps_the_same_answer() {
 
 #[test]
 fn disk_samples_are_readable() {
-    let r = timed(3, |c| disk::scan(0, c)).unwrap();
-    assert_eq!(r.errors, 0);
-    assert!(r.read_bytes > 1 << 20);
-    assert!(disk::scan(63, &Ctl::new(&AtomicBool::new(false), Duration::from_secs(1))).is_err());
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    let (start, mut last, mut calls) = (Instant::now(), vec![], 0);
+    disk::scan_all(&[0, 63], Duration::from_secs(4), |now| {
+        (last, calls) = (now.to_vec(), calls + 1);
+        true
+    });
+    println!("{last:?}");
+    assert!(start.elapsed() < Duration::from_secs(7) && calls > 5, "{:?} {calls}", start.elapsed());
+    let scan = last[0].scan.as_ref().unwrap();
+    assert!(scan.errors == 0 && scan.read_bytes > 1 << 20 && scan.mbps.is_some());
+    assert!(last.iter().all(|d| d.done) && last[1].scan.is_none());
+
+    // الطرف الثاني قال «وقّف»
+    let start = Instant::now();
+    disk::scan_all(&[0], Duration::from_secs(60), |_| start.elapsed() < Duration::from_secs(1));
+    assert!(start.elapsed() < Duration::from_secs(2));
 }
 
 #[test]

@@ -203,7 +203,7 @@ fn gpu(g: &GpuRun) -> Score {
         reasons.extend(g.vs_peak.map(|v| if v >= 0.8 { Reason::Steady(v) } else { Reason::SteadyLow(v) }));
         unless_on_battery(points, g.on_battery, &mut reasons)
     };
-    Score { points, class: class(g.gflops, 1000.0, 2500.0), reasons }
+    Score { points, class: class(g.gflops, 1000.0, 2500.0).filter(|_| g.gflops > 0.0), reasons }
 }
 
 /// معدل عادي للي أخدوا علامة بس

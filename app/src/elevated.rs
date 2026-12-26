@@ -1,11 +1,11 @@
 //! صحة الهارد بصلاحية مدير. الواجهة بتضل بصلاحية عادية، ونسخة ثانية من نفس الملف بتقرأ الصحة،
-//! بتبعتها بأنبوب، وبتسكّر. هالنسخة ما بتستقبل أوامر: اسم الأنبوب وأرقام الهاردات بس.
+//! بتبعتها بأنبوب، وبتسكّر. هالنسخة ما بتستقبل أوامر: اسم الأنبوب، وأرقام الهاردات، وكم ثانية بس.
 use oncore_device::health::Health;
-use oncore_windows::disks;
+use oncore_windows::{disks, stress::disk};
 use std::collections::hash_map::RandomState;
 use std::fs::{File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::{fs::OpenOptionsExt, io::FromRawHandle};
 use std::time::{Duration, Instant};
 use windows::core::{w, Owned, HSTRING};
@@ -15,7 +15,11 @@ use windows::Win32::System::{Pipes::*, Threading::GetProcessId};
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 
 pub const FLAG: &str = "--read-health";
+pub const SCAN: &str = "--scan-disk";
 const ANSWER_LIMIT: u64 = 1 << 20;
+/// سطر كل ربع ثانية لحد 10 دقايق
+const SCAN_LIMIT: u64 = 1 << 27;
+const LONGEST_SCAN: u64 = 600;
 /// من لحظة ما المستخدم وافق
 const CONNECT_LIMIT: Duration = Duration::from_secs(20);
 
@@ -26,15 +30,34 @@ fn arguments(pipe: &str, indexes: &str) -> Option<(String, Vec<u32>)> {
     (safe && list.len() <= 64).then(|| (pipe.into(), list))
 }
 
-/// جهة المدير
-pub fn serve(pipe: &str, indexes: &str) -> Option<()> {
-    let (pipe, indexes) = arguments(pipe, indexes)?;
-    let mut out = OpenOptions::new()
+fn seconds(s: &str) -> Option<Duration> {
+    s.parse().ok().filter(|s| (1..=LONGEST_SCAN).contains(s)).map(Duration::from_secs)
+}
+
+fn answer_to(pipe: &str) -> Option<File> {
+    OpenOptions::new()
         .write(true)
         // اللي على الطرف الثاني ما بيقدر يستعمل صلاحيتنا
         .security_qos_flags(0)
         .open(format!(r"\\.\pipe\{pipe}"))
-        .ok()?;
+        .ok()
+}
+
+/// جهة المدير وقت الفحص: سطر كل ربع ثانية فيه النتايج لحد هلق.
+/// البرنامج سكّر الأنبوب (وقّف أو انطفى): الكتابة بتفشل، وهالنسخة بتسكّر
+pub fn serve_scan(pipe: &str, indexes: &str, time: &str) -> Option<()> {
+    let ((pipe, indexes), time) = (arguments(pipe, indexes)?, seconds(time)?);
+    let mut out = answer_to(&pipe)?;
+    disk::scan_all(&indexes, time, |now| {
+        serde_json::to_string(now).is_ok_and(|line| out.write_all(format!("{line}\n").as_bytes()).is_ok())
+    });
+    out.sync_all().ok()
+}
+
+/// جهة المدير
+pub fn serve(pipe: &str, indexes: &str) -> Option<()> {
+    let (pipe, indexes) = arguments(pipe, indexes)?;
+    let mut out = answer_to(&pipe)?;
     let list: Vec<(u32, Health)> = indexes.into_iter().map(|i| (i, disks::health(i))).collect();
     serde_json::to_writer(&mut out, &list).ok()?;
     // بيستنّى لحد ما البرنامج يقرأ كل إشي
@@ -43,6 +66,25 @@ pub fn serve(pipe: &str, indexes: &str) -> Option<()> {
 
 /// جهة البرنامج. بترجع خطأ إذا المستخدم رفض
 pub fn ask(owner: isize, indexes: &[u32]) -> Result<Vec<(u32, Health)>, String> {
+    let mut text = String::new();
+    connect(owner, FLAG, indexes, "")?.take(ANSWER_LIMIT).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+/// `each` بتاخد النتايج لحد هلق، وبترجّع إذا نكمّل
+pub fn scan(owner: isize, indexes: &[u32], time: Duration, mut each: impl FnMut(&[disk::Scanned]) -> bool) -> Result<(), String> {
+    let pipe = connect(owner, SCAN, indexes, &format!(" {}", time.as_secs().clamp(1, LONGEST_SCAN)))?;
+    for line in BufReader::new(pipe.take(SCAN_LIMIT)).lines() {
+        let now: Vec<disk::Scanned> = serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        if !each(&now) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// بيشغّل نسخة المدير وبيستنّاها تشبك على أنبوب ما حدا غيرها بيعرفه
+fn connect(owner: isize, flag: &str, indexes: &[u32], rest: &str) -> Result<File, String> {
     let half = || RandomState::new().build_hasher().finish();
     let name = format!("oncore-{:016x}{:016x}", half(), half());
     // قبل ما نشغّل المدير، ومع FIRST_PIPE_INSTANCE ما حدا بيقدر يسبقنا على الاسم
@@ -62,9 +104,9 @@ pub fn ask(owner: isize, indexes: &[u32]) -> Result<Vec<(u32, Health)>, String> 
         return Err(windows::core::Error::from_thread().to_string());
     }
     // من هون `File` بيسكّر الأنبوب
-    let mut file = unsafe { File::from_raw_handle(pipe.0) };
+    let file = unsafe { File::from_raw_handle(pipe.0) };
     let list = indexes.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let helper = start(owner, &format!("{FLAG} {name} {list}"))?;
+    let helper = start(owner, &format!("{flag} {name} {list}{rest}"))?;
     let deadline = Instant::now() + CONNECT_LIMIT;
     while let Err(e) = unsafe { ConnectNamedPipe(pipe, None) } {
         // أي جواب غير «لسا بستنّى» يعني حدا شبك
@@ -84,9 +126,7 @@ pub fn ask(owner: isize, indexes: &[u32]) -> Result<Vec<(u32, Health)>, String> 
         }
         SetNamedPipeHandleState(pipe, Some(&(PIPE_READMODE_BYTE | PIPE_WAIT)), None, None).map_err(|e| e.to_string())?;
     }
-    let mut text = String::new();
-    (&mut file).take(ANSWER_LIMIT).read_to_string(&mut text).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    Ok(file)
 }
 
 fn start(owner: isize, arguments: &str) -> Result<Owned<HANDLE>, String> {
@@ -122,5 +162,9 @@ mod tests {
             assert_eq!(arguments(good, list), None, "{list}");
         }
         assert_eq!(arguments(good, &vec!["0"; 65].join(",")), None);
+        assert_eq!(seconds("90"), Some(Duration::from_secs(90)));
+        for s in ["", "0", "601", "-1", "9x", "1 2"] {
+            assert_eq!(seconds(s), None, "{s}");
+        }
     }
 }

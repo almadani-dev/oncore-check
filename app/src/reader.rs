@@ -1,6 +1,6 @@
 //! بيقرأ كل قسم بخيط لحاله، وبيجمعهم بـ `Snapshot` اللي بتعرضه الواجهة.
-use crate::elevated;
-use oncore_device::{health::Health, model::*};
+use crate::{elevated, exam::Control};
+use oncore_device::{exam::DiskKind, health::Health, model::*};
 use oncore_windows::{disks, live::LiveReader, screens, specs, speed, Res};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
@@ -19,14 +19,15 @@ pub struct State {
     asking: AtomicBool,
     measuring: AtomicBool,
     ticks: AtomicU32,
+    pub exam: Control,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// قارئ معلّق ما بيوقف غيره: بعد `limit` منكمّل بدونه
-fn within<T: Send + 'static>(limit: Duration, read: impl FnOnce() -> Res<T> + Send + 'static) -> Section<T> {
+pub fn within<T: Send + 'static>(limit: Duration, read: impl FnOnce() -> Res<T> + Send + 'static) -> Section<T> {
     let (tx, rx) = mpsc::channel();
     spawn(move || tx.send(read()));
     match rx.recv_timeout(limit) {
@@ -34,6 +35,12 @@ fn within<T: Send + 'static>(limit: Duration, read: impl FnOnce() -> Res<T> + Se
         Ok(Err(e)) => Section::Failed(e),
         Err(e) => Section::Failed(e.to_string()),
     }
+}
+
+/// الهارد اللي عليه ويندوز
+pub fn system_disk(d: &Disks) -> Option<&Disk> {
+    let index = d.volumes.iter().find(|v| v.device_id.as_deref() == Some("C:"))?.disk;
+    d.disks.iter().find(|x| x.index == index)
 }
 
 impl State {
@@ -56,25 +63,34 @@ impl State {
         lock(&self.snapshot).clone()
     }
 
-    fn change(&self, f: impl FnOnce(&mut Snapshot)) {
+    pub fn change(&self, f: impl FnOnce(&mut Snapshot)) {
         f(&mut lock(&self.snapshot));
         self.rev.fetch_add(1, SeqCst);
     }
 
+    /// قياس السرعة أو سؤال المدير لسا شغال
+    pub fn busy(&self) -> bool {
+        self.measuring.load(SeqCst) || self.asking.load(SeqCst)
+    }
+
     pub fn live(&self) -> Live {
         let snapshot = self.snapshot();
-        if snapshot.demo {
-            return demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot);
-        }
+        let mut live =
+            if snapshot.demo { demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot) } else { self.read_live() };
+        live.rev = self.rev.load(SeqCst);
+        live.exam = self.exam.progress();
+        live
+    }
+
+    fn read_live(&self) -> Live {
         let mut reader = lock(&self.live);
         let reader = reader.get_or_insert_with(LiveReader::new);
-        let mut live = reader.read();
+        let live = reader.read();
         if reader.screens_changed() {
             if let Ok(list) = screens::read() {
                 self.change(|s| s.monitors = Section::Ready(list));
             }
         }
-        live.rev = self.rev.load(SeqCst);
         live
     }
 
@@ -127,24 +143,25 @@ impl State {
         if waiting.is_empty() || self.asking.swap(true, SeqCst) {
             return;
         }
-        let set = |list: Vec<(u32, Health)>| {
-            self.change(|s| {
-                let Section::Ready(d) = &mut s.disks else { return };
-                for (index, health) in list {
-                    if let Some(disk) = d.disks.iter_mut().find(|d| d.index == Some(index)) {
-                        disk.health = health;
-                    }
-                }
-            })
-        };
         let all = |h: Health| waiting.iter().map(|i| (*i, h.clone())).collect::<Vec<_>>();
-        set(all(Health::Unread));
-        set(elevated::ask(owner, &waiting).unwrap_or_else(|_| all(Health::NeedsAdmin)));
+        self.put_health(all(Health::Unread));
+        self.put_health(elevated::ask(owner, &waiting).unwrap_or_else(|_| all(Health::NeedsAdmin)));
         self.asking.store(false, SeqCst);
     }
 
+    pub fn put_health(&self, list: Vec<(u32, Health)>) {
+        self.change(|s| {
+            let Section::Ready(d) = &mut s.disks else { return };
+            for (index, health) in list {
+                if let Some(disk) = d.disks.iter_mut().find(|d| d.index == Some(index)) {
+                    disk.health = health;
+                }
+            }
+        })
+    }
+
     pub fn measure_speed(self: &Arc<Self>) {
-        if self.snapshot().demo || self.measuring.swap(true, SeqCst) {
+        if self.snapshot().demo || self.exam.on() || self.measuring.swap(true, SeqCst) {
             return;
         }
         self.change(|s| s.speed = Section::Reading);
@@ -152,10 +169,8 @@ impl State {
         self.live();
         sleep(Duration::from_secs(1));
         let now = self.live();
-        let rotating = self.snapshot().disks.ready().is_some_and(|d| {
-            let system = d.volumes.iter().find(|v| v.device_id.as_deref() == Some("C:")).and_then(|v| v.disk);
-            d.disks.iter().any(|x| x.index == system && x.media_type.as_deref() == Some("HDD"))
-        });
+        let snapshot = self.snapshot();
+        let rotating = snapshot.disks.ready().and_then(system_disk).is_some_and(|d| DiskKind::of(d) == DiskKind::Hdd);
         let (on_battery, busy) = (now.online == Some(false), now.cpu_pct.is_some_and(|p| p > 30.0));
         let value = within(SPEED_LIMIT, move || Ok(speed::measure(rotating, on_battery, busy)));
         self.change(|s| s.speed = value);
@@ -194,6 +209,7 @@ fn demo_live(tick: u32, s: &Snapshot) -> Live {
     let list = |p: Option<&str>| p.unwrap_or_default().to_string();
     Live {
         rev: 0,
+        exam: None,
         cpu_pct: Some(wave(22.0, 12.0, 0.45)),
         cpu_w: Some(wave(12.0, 5.0, 0.45)),
         online: Some(false),

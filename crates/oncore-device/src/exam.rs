@@ -59,6 +59,8 @@ pub struct Scan {
     pub errors: u64,
     /// أماكن أخدت أكثر من نص ثانية
     pub slow: u64,
+    /// سرعة القراءة ورا بعض
+    pub mbps: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -195,14 +197,26 @@ pub struct Progress {
 
 impl Progress {
     /// `done` الخطوات اللي خلصت، و`now` كم مضى من الخطوة الحالية
-    pub fn new(_total: Duration, _done: Duration, _now: Duration, _step: Duration) -> Self {
-        Self::default()
+    pub fn new(total: Duration, done: Duration, now: Duration, step: Duration) -> Self {
+        let left = total.saturating_sub(done + now.min(step));
+        let pct = if total.is_zero() { 100.0 } else { 100.0 - left.as_secs_f64() / total.as_secs_f64() * 100.0 };
+        Self { pct, left_s: left.as_secs() as u32 }
     }
 }
 
-/// شو بينفحص بهالجهاز
-pub fn parts(_s: &Snapshot) -> Vec<PartId> {
-    vec![]
+/// شو بينفحص بهالجهاز. هارد USB مش من الجهاز (غالباً الفلاشة اللي عليها البرنامج)، فبينفحص من صفحته بس
+pub fn parts(s: &Snapshot) -> Vec<PartId> {
+    let cpu = s.cpu.ready().filter(|c| !c.is_empty()).map(|_| PartId::Cpu);
+    let ram = s.ram.ready().map(|_| PartId::Ram);
+    let disks = s.disks.ready().into_iter().flat_map(|d| &d.disks).filter(|d| d.bus_type.as_deref() != Some("USB"));
+    let gpus = s.gpus.ready().into_iter().flatten().filter_map(|g| g.name.clone());
+    let battery = s.battery.ready().and_then(|b| b.as_ref()).map(|_| PartId::Battery);
+    cpu.into_iter()
+        .chain(ram)
+        .chain(disks.filter_map(|d| d.index).map(PartId::Disk))
+        .chain(gpus.map(PartId::Gpu))
+        .chain(battery)
+        .collect()
 }
 
 pub fn prompt(step: &[PartId], first: bool, online: Option<bool>) -> Option<Prompt> {

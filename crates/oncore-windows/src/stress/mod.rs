@@ -24,6 +24,11 @@ impl<'a> Ctl<'a> {
         self.stop.load(Relaxed) || Instant::now() >= self.until
     }
 
+    /// بينام لحد ما يخلص الوقت
+    pub fn rest(&self) {
+        while self.second() {}
+    }
+
     /// بينام لحد ثانية، وبيصحى إذا خلصنا. بيرجّع إذا لسا في وقت
     pub fn second(&self) -> bool {
         let next = Instant::now() + Duration::from_secs(1);

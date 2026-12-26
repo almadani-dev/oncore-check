@@ -1,0 +1,275 @@
+//! الفحص على الجهاز نفسه: كل قطعة وحملها، والوقت، والشاحن، والإيقاف. الترتيب بـ `oncore_device::sequence`.
+use crate::elevated;
+use crate::reader::{lock, system_disk, within, State};
+use oncore_device::{exam::*, health::*, model::*, score::score, sequence::*};
+use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
+use oncore_windows::{live, speed};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::thread::{sleep, spawn};
+use std::time::{Duration, Instant};
+use windows::Win32::System::Power::*;
+
+const SPEED_LIMIT: Duration = Duration::from_secs(10);
+/// وضع العرض: 10 دقايق بربع دقيقة
+const DEMO_SPEEDUP: u32 = 40;
+
+#[derive(Default)]
+pub struct Control {
+    on: AtomicBool,
+    stop: AtomicBool,
+    skip: AtomicBool,
+    clock: Mutex<Clock>,
+}
+
+#[derive(Default)]
+struct Clock {
+    total: Duration,
+    done: Duration,
+    step: Duration,
+    since: Option<Instant>,
+}
+
+impl Control {
+    pub fn on(&self) -> bool {
+        self.on.load(SeqCst)
+    }
+
+    pub fn stop(&self) {
+        self.stop.store(true, SeqCst);
+    }
+
+    pub fn skip(&self) {
+        self.skip.store(true, SeqCst);
+    }
+
+    pub fn progress(&self) -> Option<Progress> {
+        let c = lock(&self.clock);
+        let now = c.since.map_or(Duration::ZERO, |s| s.elapsed());
+        self.on().then(|| Progress::new(c.total, c.done, now, c.step))
+    }
+}
+
+/// `part` فاضي يعني كل الجهاز
+pub fn start(state: &Arc<State>, owner: isize, minutes: u32, part: Option<PartId>) {
+    let snapshot = state.snapshot();
+    let mut steps = plan(minutes.clamp(1, 60), &part.map_or_else(|| parts(&snapshot), |p| vec![p]));
+    let c = &state.exam;
+    if steps.is_empty() || c.on.swap(true, SeqCst) {
+        return;
+    }
+    if snapshot.demo {
+        steps.iter_mut().for_each(|s| s.1 /= DEMO_SPEEDUP);
+    }
+    c.stop.store(false, SeqCst);
+    *lock(&c.clock) = Clock { total: steps.iter().map(|s| s.1).sum(), ..Default::default() };
+    // بيبيّن فوراً، حتى لو لسا بنستنّى قياس السرعة
+    state.change(|s| s.exam.running = Some(Running { parts: steps[0].0.clone(), prompt: None }));
+    let state = state.clone();
+    spawn(move || {
+        let run = Run { state: &state, owner };
+        std::thread::scope(|s| {
+            s.spawn(|| run.guard());
+            let _finish = Finish(&state);
+            while state.busy() && !run.stopped() {
+                run.pause();
+            }
+            unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
+            sequence(&steps, &run);
+        });
+    });
+}
+
+/// بيرجّع كل إشي زي ما كان، حتى لو حمل وقع
+struct Finish<'a>(&'a State);
+
+impl Drop for Finish<'_> {
+    fn drop(&mut self) {
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        self.0.change(|s| s.exam.running = None);
+        self.0.exam.on.store(false, SeqCst);
+    }
+}
+
+struct Run<'a> {
+    state: &'a State,
+    owner: isize,
+}
+
+impl Bench for Run<'_> {
+    fn power(&self) -> (Option<bool>, Option<f64>) {
+        // العرض ما إله شاحن يسأل عنه
+        if self.state.snapshot().demo { (None, None) } else { live::power() }
+    }
+
+    fn stopped(&self) -> bool {
+        self.state.exam.stop.load(SeqCst)
+    }
+
+    fn skipped(&self) -> bool {
+        self.state.exam.skip.swap(false, SeqCst)
+    }
+
+    fn pause(&self) {
+        sleep(Duration::from_millis(250));
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Exam)) {
+        self.state.change(|s| f(&mut s.exam));
+    }
+
+    fn measure(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Outcome)> {
+        self.begin(time);
+        let list = if self.state.snapshot().demo {
+            self.demo(step, time)
+        } else if step.iter().any(|p| matches!(p, PartId::Disk(_))) {
+            self.disks(step, time)
+        } else {
+            step.iter().filter_map(|p| Some((p.clone(), self.one(p, time)?))).collect()
+        };
+        {
+            let mut c = lock(&self.state.exam.clock);
+            c.done += time;
+            c.since = None;
+        }
+        let at = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+        let outcome = |m: Measured| Outcome { at: at.clone(), score: score(&m), measured: m };
+        list.into_iter().map(|(p, m)| (p, outcome(m))).collect()
+    }
+}
+
+impl Run<'_> {
+    fn begin(&self, step: Duration) {
+        let mut c = lock(&self.state.exam.clock);
+        c.step = step;
+        c.since = Some(Instant::now());
+    }
+
+    /// البطارية وصلت لحد خطر والفحص شغال: بنوقف قبل ما ينطفي الجهاز
+    fn guard(&self) {
+        while self.state.exam.on() {
+            let (online, pct) = self.power();
+            // وقت السؤال بنستنّاه يشبك الشاحن
+            let asking = self.state.snapshot().exam.running.is_some_and(|r| r.prompt.is_some());
+            if too_low(online, pct) && !asking && !self.stopped() {
+                self.change(|e| e.notice = Some(Notice::LowBattery));
+                self.state.exam.stop();
+            }
+            self.pause();
+        }
+    }
+
+    fn on_battery(&self) -> bool {
+        self.power().0 == Some(false)
+    }
+
+    fn one(&self, part: &PartId, time: Duration) -> Option<Measured> {
+        let (s, ctl, on_battery) = (self.state.snapshot(), Ctl::new(&self.state.exam.stop, time), self.on_battery());
+        Some(match part {
+            PartId::Cpu => {
+                let mut r = cpu::run(&ctl, on_battery);
+                r.on_battery |= self.on_battery();
+                Measured::Cpu(r)
+            }
+            PartId::Ram => {
+                let total = s.ram.ready().map(Ram::total_bytes).unwrap_or_default();
+                Measured::Ram(ram::run(&ctl, total).unwrap_or(RamRun { total, ..Default::default() }))
+            }
+            PartId::Gpu(name) => {
+                // كرت ما بيدعم الحساب: «ما قدرنا نفحصه»، مش كرت خربان
+                let mut r = gpu::run(&ctl, name, on_battery).unwrap_or_default();
+                r.on_battery |= self.on_battery();
+                Measured::Gpu(r)
+            }
+            PartId::Battery => {
+                let health_pct = s.battery.ready()?.as_ref()?.health_pct();
+                Measured::Battery(if on_battery {
+                    battery::run(&ctl, health_pct)
+                } else {
+                    BatteryRun { health_pct, ..Default::default() }
+                })
+            }
+            PartId::Disk(_) => return None,
+        })
+    }
+
+    /// كل الهاردات مع بعض، عشان ويندوز يسأل عن صلاحية المدير مرة وحدة
+    fn disks(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Measured)> {
+        let s = self.state.snapshot();
+        let Some(found) = s.disks.ready() else { return vec![] };
+        let indexes: Vec<u32> = step.iter().filter_map(|p| if let PartId::Disk(i) = p { Some(*i) } else { None }).collect();
+        let system = system_disk(found).filter(|d| d.index.is_some_and(|i| indexes.contains(&i)));
+        let system_mbps = system.and_then(|d| {
+            let rotating = DiskKind::of(d) == DiskKind::Hdd;
+            within(SPEED_LIMIT, move || Ok(speed::disk_mbps(rotating))).ready().copied().flatten()
+        });
+        // المستخدم رفض: بتضل هيك، وبتطلع السرعة بدون علامة
+        let mut last: Vec<disk::Scanned> =
+            indexes.iter().map(|i| disk::Scanned { index: *i, health: Health::NeedsAdmin, ..Default::default() }).collect();
+        if !self.stopped() {
+            let mut started = false;
+            let each = |now: &[disk::Scanned]| {
+                // وقت سؤال المدير ما بينحسب
+                if !std::mem::replace(&mut started, true) {
+                    self.begin(time);
+                }
+                last = now.to_vec();
+                !self.stopped()
+            };
+            if s.admin {
+                disk::scan_all(&indexes, time, each);
+            } else {
+                let _ = elevated::scan(self.owner, &indexes, time, each);
+            }
+        }
+        let fresh = last.iter().filter(|d| matches!(d.health, Health::Ready(_))).map(|d| (d.index, d.health.clone()));
+        self.state.put_health(fresh.collect());
+        last.into_iter()
+            .map(|d| {
+                let is_system = system.is_some_and(|x| x.index == Some(d.index));
+                let kind = found.disks.iter().find(|x| x.index == Some(d.index)).map(DiskKind::of).unwrap_or_default();
+                let read_mbps = system_mbps.filter(|_| is_system).or(d.scan.as_ref().and_then(|s| s.mbps));
+                (PartId::Disk(d.index), Measured::Disk(DiskRun { health: d.health, kind, read_mbps, scan: d.scan }))
+            })
+            .collect()
+    }
+
+    /// أرقام تمثيلية، وفوقها دايماً شريط «بيانات تجريبية»
+    fn demo(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Measured)> {
+        Ctl::new(&self.state.exam.stop, time).rest();
+        let s = self.state.snapshot();
+        let secs = (time * DEMO_SPEEDUP).as_secs_f64();
+        let one = |p: &PartId| match p {
+            PartId::Cpu => {
+                Measured::Cpu(CpuRun { secs, vs_base: Some(1.24), vs_peak: Some(0.81), points: 960, ..Default::default() })
+            }
+            PartId::Ram => {
+                let total = s.ram.ready().map(Ram::total_bytes).unwrap_or_default();
+                Measured::Ram(RamRun { secs, tested: total / 10 * 7, total, passes: 14, errors: 0 })
+            }
+            PartId::Disk(i) => {
+                let health = DiskHealth { life_left_pct: Some(97), media_errors: Some(0), ..Default::default() };
+                let scan = Scan { read_bytes: 148 << 30, mbps: Some(3120.0), ..Default::default() };
+                let disk = s.disks.ready().and_then(|d| d.disks.iter().find(|x| x.index == Some(*i)));
+                Measured::Disk(DiskRun {
+                    health: Health::Ready(health),
+                    kind: disk.map(DiskKind::of).unwrap_or_default(),
+                    read_mbps: scan.mbps,
+                    scan: Some(scan),
+                })
+            }
+            PartId::Gpu(name) => {
+                let gflops = if name.contains("NVIDIA") { 2900.0 } else { 1650.0 };
+                Measured::Gpu(GpuRun { secs, vs_peak: Some(0.93), gflops, ..Default::default() })
+            }
+            PartId::Battery => Measured::Battery(BatteryRun {
+                health_pct: s.battery.ready().and_then(|b| b.as_ref()?.health_pct()),
+                secs,
+                used_pct: 2.0,
+                biggest_drop: 1.0,
+                avg_w: Some(31.5),
+            }),
+        };
+        step.iter().map(|p| (p.clone(), one(p))).collect()
+    }
+}

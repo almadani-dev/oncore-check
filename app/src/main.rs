@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! «فاحص | OnCore Check».
 mod elevated;
+mod exam;
 mod reader;
 mod runtime;
 
-use oncore_device::model::{Live, Snapshot};
+use oncore_device::{
+    exam::PartId,
+    model::{Live, Snapshot},
+};
 use reader::State;
 use std::path::Path;
 use std::sync::Arc;
@@ -41,6 +45,21 @@ fn measure_speed(s: Shared) {
     s.inner().measure_speed()
 }
 
+#[tauri::command(async)]
+fn start_exam(s: Shared, window: WebviewWindow, minutes: u32, part: Option<PartId>) {
+    exam::start(s.inner(), owner(&window), minutes, part);
+}
+
+#[tauri::command(async)]
+fn stop_exam(s: Shared) {
+    s.exam.stop();
+}
+
+#[tauri::command(async)]
+fn skip_prompt(s: Shared) {
+    s.exam.skip();
+}
+
 /// جنب البرنامج، وإذا ما بيسمح: المستندات
 #[tauri::command(async)]
 fn save_capture(s: Shared, app: AppHandle) -> Result<String, String> {
@@ -54,6 +73,10 @@ fn main() {
     let state = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [elevated::FLAG, pipe, indexes] => {
             elevated::serve(pipe, indexes);
+            return;
+        }
+        [elevated::SCAN, pipe, indexes, seconds] => {
+            elevated::serve_scan(pipe, indexes, seconds);
             return;
         }
         ["--demo", file] => State::demo(Path::new(file)).expect("demo file"),
@@ -76,7 +99,9 @@ fn main() {
             state.start(owner(&window));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![version, snapshot, live, read_health, measure_speed, save_capture])
+        .invoke_handler(tauri::generate_handler![
+            version, snapshot, live, read_health, measure_speed, start_exam, stop_exam, skip_prompt, save_capture
+        ])
         .run(tauri::generate_context!())
         .expect("tauri");
 }

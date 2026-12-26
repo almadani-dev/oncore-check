@@ -94,6 +94,12 @@ fn adapters() -> Vec<(u64, String)> {
         .collect()
 }
 
+/// الشاحن شابك؟ وكم نسبة البطارية
+pub fn power() -> (Option<bool>, Option<f64>) {
+    let p = kamwatt_core::sensors::ac_line();
+    (p.online, p.battery_pct)
+}
+
 pub struct LiveReader {
     sampler: Sampler,
     pdh: Pdh,

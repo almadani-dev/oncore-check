@@ -18,7 +18,51 @@ pub trait Bench {
     fn measure(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Outcome)>;
 }
 
-pub fn sequence(_steps: &[(Vec<PartId>, Duration)], _bench: &impl Bench) {}
+/// بيمشي على الخطوات لحد ما تخلص أو يتوقف. اللي خلص بتضل نتيجته، واللي بالنص ما بينكتب
+pub fn sequence(steps: &[(Vec<PartId>, Duration)], bench: &impl Bench) {
+    bench.change(|e| e.notice = None);
+    for (i, (step, time)) in steps.iter().enumerate() {
+        let show = |prompt| bench.change(|e| e.running = Some(Running { parts: step.clone(), prompt }));
+        let (online, pct) = bench.power();
+        // فصل الشاحن عن بطارية شبه فاضية بيطفي الجهاز
+        let ask = prompt(step, i == 0, online).filter(|p| *p != Prompt::Unplug || !too_low(Some(false), pct));
+        if let Some(p) = ask {
+            // كبسة قديمة ما بتجاوب على سؤال جديد
+            bench.skipped();
+            show(Some(p));
+            wait(p, bench);
+        }
+        if bench.stopped() {
+            break;
+        }
+        let (online, pct) = bench.power();
+        if too_low(online, pct) {
+            bench.change(|e| e.notice = Some(Notice::LowBattery));
+            break;
+        }
+        show(None);
+        let results = bench.measure(step, *time);
+        if bench.stopped() {
+            break;
+        }
+        bench.change(|e| results.into_iter().for_each(|(part, outcome)| e.record(part, outcome)));
+    }
+    bench.change(|e| e.running = None);
+}
+
+/// لحد ما يعمل المطلوب، أو يكبس الزر، أو يوقف الفحص
+fn wait(p: Prompt, bench: &impl Bench) {
+    let (wanted, limit) = match p {
+        Prompt::PlugIn => (true, u32::MAX),
+        Prompt::Unplug => (false, PATIENCE),
+    };
+    for _ in 0..limit {
+        if bench.stopped() || bench.power().0 == Some(wanted) || bench.skipped() {
+            break;
+        }
+        bench.pause();
+    }
+}
 
 #[cfg(test)]
 mod tests {
