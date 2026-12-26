@@ -198,9 +198,9 @@ pub struct Progress {
 impl Progress {
     /// `done` الخطوات اللي خلصت، و`now` كم مضى من الخطوة الحالية
     pub fn new(total: Duration, done: Duration, now: Duration, step: Duration) -> Self {
-        let left = total.saturating_sub(done + now.min(step));
-        let pct = if total.is_zero() { 100.0 } else { 100.0 - left.as_secs_f64() / total.as_secs_f64() * 100.0 };
-        Self { pct, left_s: left.as_secs() as u32 }
+        let gone = (done + now.min(step)).min(total);
+        let pct = if total.is_zero() { 100.0 } else { gone.as_secs_f64() * 100.0 / total.as_secs_f64() };
+        Self { pct, left_s: (total - gone).as_secs() as u32 }
     }
 }
 
