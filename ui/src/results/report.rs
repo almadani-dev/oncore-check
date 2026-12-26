@@ -1,7 +1,7 @@
 //! ورقة الزبون: صفحة A4 بنافذة مخفية، وWebView2 بيطلّعها PDF.
 use super::{grade, ready, reasons, specs, tip, title, troubles, Tips};
 use crate::cards::{Card, Tone};
-use crate::exam::{mark, name};
+use crate::exam::{counted, mark, name};
 use crate::hand::steps_of;
 use crate::icons::{self, Icon};
 use crate::text::{fill, ltr, T};
@@ -102,6 +102,7 @@ fn Paper(r: Record) -> impl IntoView {
                 <div class=format!("total {}", tone.class())>
                     <span>{if machine { T.average } else { T.score }}</span>
                     <b class="n">{text}</b>
+                    {(machine && r.average().is_some()).then(|| view! { <span class="soft n">{counted(s)}</span> })}
                 </div>
                 <dl>{facts.into_iter().map(|(k, v)| view! { <div><dt>{k}</dt><dd class="n">{v}</dd></div> }).collect_view()}</dl>
             </section>

@@ -2,6 +2,7 @@
 use crate::cards::{decimal, gib, warning, Card, Tone};
 use crate::icons::{self, Icon};
 use crate::plot::Unit;
+use crate::results::troubles;
 use crate::text::{count, fill, ltr, T};
 use crate::{call_with, hand, App, Nothing};
 use leptos::prelude::*;
@@ -251,31 +252,29 @@ fn Notes(app: App) -> impl IntoView {
     }
 }
 
+/// «محسوب من 6 قطع من أصل 15»: 97 من ست قطع مش زي 97 من الكل
+pub fn counted(s: &Snapshot) -> String {
+    let scored = s.exam.own().iter().filter(|s| s.points.is_some()).count();
+    fill(T.average_of, &[&count(scored as u64, &T.pieces), &hand::count_all(s).to_string()])
+}
+
 /// المعدل، وجنبه أي قطعة فيها مشكلة، عشان المعدل ما يخبّيها
 #[component]
 fn Average(app: App) -> impl IntoView {
     let shown = Memo::new(move |_| {
         app.snap.with(|s| {
             let scores = s.exam.own();
-            let bad: Vec<String> = s
-                .exam
-                .results
-                .iter()
-                .filter(|(_, o)| o.score.points.is_some_and(|p| word(p) == Word::Bad))
-                .map(|(p, o)| format!("{} {}", name(p, s), ltr(o.score.points.unwrap_or_default())))
-                .collect();
-            let scored = scores.iter().filter(|s| s.points.is_some()).count();
-            (average(&scores), scored, hand::count_all(s), bad)
+            (average(&scores), counted(s), troubles(s))
         })
     });
     move || {
-        let (points, scored, all, bad) = shown.get();
+        let (points, counted, bad) = shown.get();
         view! {
             <div class="avg">
                 <strong class="n">{points.map_or_else(|| "–".to_string(), ltr)}</strong>
                 <div>
                     <b>{T.average}</b>
-                    <p class="soft n">{fill(T.average_of, &[&count(scored as u64, &T.pieces), &all.to_string()])}</p>
+                    <p class="soft n">{counted}</p>
                 </div>
             </div>
             {(!bad.is_empty()).then(|| view! {
