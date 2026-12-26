@@ -306,6 +306,10 @@ fn wifi(w: &WifiRun) -> Score {
     if w.sent == 0 {
         return unscored(Reason::NotConnected);
     }
+    // في راوترات ما بتجاوب على هالسؤال أبداً
+    if w.lost == w.sent {
+        return unscored(Reason::RouterSilent);
+    }
     let points = match w.lost * 100 {
         0 => 100,
         l if l <= w.sent * 10 => 70,
