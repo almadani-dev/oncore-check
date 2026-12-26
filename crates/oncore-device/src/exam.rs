@@ -101,24 +101,37 @@ pub enum Measured {
 }
 
 impl DiskKind {
-    pub fn of(_d: &Disk) -> Self {
-        Self::Other
+    /// ‏RAID وeMMC: ما بنعرف شو الطبيعي إلهم، فما بنحكم على سرعتهم
+    pub fn of(d: &Disk) -> Self {
+        match (d.bus_type.as_deref(), d.media_type.as_deref()) {
+            (_, Some("HDD")) => Self::Hdd,
+            (Some("NVMe"), _) => Self::Nvme,
+            (Some("SATA" | "ATA"), Some("SSD")) => Self::Sata,
+            _ => Self::Other,
+        }
     }
 }
 
 /// متوسط آخر ثلث: بعد ما القطعة تسخن وتستقر
-pub fn last_third(_v: &[f64]) -> Option<f64> {
-    None
+pub fn last_third(v: &[f64]) -> Option<f64> {
+    let end = &v[v.len() - v.len().div_ceil(3)..];
+    (!end.is_empty()).then(|| mean(end))
+}
+
+fn mean(v: &[f64]) -> f64 {
+    v.iter().sum::<f64>() / v.len() as f64
 }
 
 /// آخر ثلث من أعلى 3 ثواني ورا بعض. ثانية وحدة ممكن تكون صدفة
-pub fn steady(_rates: &[f64]) -> Option<f64> {
-    None
+pub fn steady(rates: &[f64]) -> Option<f64> {
+    let best = rates.windows(3).map(mean).fold(0.0, f64::max);
+    last_third(rates).filter(|_| rates.len() >= 6 && best > 0.0).map(|end| end / best)
 }
 
 /// أكبر نزول خلال `window` قراءة ورا بعض
-pub fn biggest_drop(_levels: &[f64], _window: usize) -> f64 {
-    0.0
+pub fn biggest_drop(levels: &[f64], window: usize) -> f64 {
+    let after = |i: usize| levels[i..].iter().take(window).copied().fold(f64::INFINITY, f64::min);
+    levels.iter().enumerate().map(|(i, v)| v - after(i)).fold(0.0, f64::max)
 }
 
 /// القطع بترتيب الفحص ومدة كل وحدة. البطارية آخر إشي لأنها بدها فصل الشاحن
