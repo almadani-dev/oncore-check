@@ -1,0 +1,15 @@
+[package]
+name = "oncore-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Saved results of OnCore Check: the folder and the Excel workbook"
+
+[dependencies]
+oncore-device = { path = "../oncore-device" }
+rust_xlsxwriter = "0.107.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }

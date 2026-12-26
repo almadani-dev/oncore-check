@@ -185,13 +185,13 @@ pub fn refresh_rate(frames: &[f64]) -> Option<f64> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::exam::Outcome;
     use crate::model::{Device, Section::Ready};
     use crate::exam::PartId::{Monitor, *};
 
-    fn victus() -> Snapshot {
+    pub fn victus() -> Snapshot {
         serde_json::from_str::<Device>(include_str!("../../../fixtures/hp-victus.json")).unwrap().into()
     }
 
