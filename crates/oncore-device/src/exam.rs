@@ -1,5 +1,6 @@
 //! الفحص التلقائي: شو بينقاس لكل قطعة، وكم حصتها من الوقت.
 use crate::{
+    hand::*,
     health::{Health, Warning},
     model::{Disk, Snapshot},
     score::Score,
@@ -15,6 +16,20 @@ pub enum PartId {
     Disk(u32),
     Battery,
     Gpu(String),
+    /// شاشة اللابتوب نفسه
+    Panel,
+    /// شاشة خارجية، بموديلها
+    Monitor(String),
+    Keyboard,
+    Touchpad,
+    /// اللمس على الشاشة
+    Touch,
+    Speakers,
+    Mic,
+    Camera,
+    Wifi,
+    Bluetooth,
+    Ports,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -104,6 +119,16 @@ pub enum Measured {
     Disk(DiskRun),
     Gpu(GpuRun),
     Battery(BatteryRun),
+    Screen(ScreenRun),
+    Keyboard(KeyboardRun),
+    Touchpad(TouchpadRun),
+    Touch(TouchRun),
+    Speakers(SpeakersRun),
+    Mic(Sound),
+    Camera(Picture),
+    Wifi(WifiRun),
+    Bluetooth(BluetoothRun),
+    Ports(PortsRun),
 }
 
 impl DiskRun {

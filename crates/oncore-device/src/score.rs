@@ -1,5 +1,6 @@
 //! من القياس لعلامة الحالة وأسبابها وتصنيف القوة. كل الأرقام هون تقديرية لحد ما تنضبط على أجهزة معروفة.
 use crate::exam::*;
+use crate::hand::*;
 use crate::health::{Health, Warning};
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +47,42 @@ pub enum Reason {
     WrongAnswers(u64),
     DriverLost,
     RepeatOnCharger,
+    /// فحص بالإيد وكله تمام
+    AllGood,
+    KeysDead(Vec<String>),
+    /// حركات التاتش اللي ما زبطت
+    Missing(Vec<Gesture>),
+    TouchDead { missed: u32, cells: u32 },
+    SpeakerSilent { left: bool, right: bool },
+    SpeakerRattle,
+    SoundWeak,
+    SoundSilent,
+    PictureMarks,
+    PictureBlack,
+    NotConnected,
+    Lost { lost: u32, sent: u32 },
+    RouterReply(f64),
+    Signal(u8),
+    BluetoothFound(u32),
+    BluetoothAlone,
+    PortsWork(u32),
+    PortsFailed(u32),
+    ScreenBroken,
+    DeadPixels(u32),
+    Uneven,
+    BleedSlight,
+    BleedClear,
+    Ghosting,
+    RefreshRate(f64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Gesture {
+    Move,
+    Left,
+    Right,
+    Drag,
+    Scroll,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -82,6 +119,7 @@ pub fn score(m: &Measured) -> Score {
         Measured::Ram(r) => ram(r),
         Measured::Cpu(c) => cpu(c),
         Measured::Gpu(g) => gpu(g),
+        _ => Score::default(),
     }
 }
 
@@ -368,5 +406,74 @@ mod tests {
     #[test]
     fn a_card_that_did_not_run_has_no_class() {
         assert_eq!(score(&Measured::Gpu(GpuRun::default())), Score::default());
+    }
+
+    #[test]
+    fn keyboard_touchpad_and_touch() {
+        let keyboard = |n: usize| Measured::Keyboard(KeyboardRun { pressed: 70, dead: vec!["A".into(); n] });
+        for (dead, want) in [(0, 100), (1, 60), (2, 50), (5, 20), (9, 10)] {
+            assert_eq!(points(keyboard(dead)), Some(want), "{dead}");
+        }
+        assert_eq!(points(Measured::Keyboard(KeyboardRun::default())), None, "ما كبس إشي");
+
+        let all = TouchpadRun { moved: true, left: true, right: true, drag: true, scroll: true };
+        for (run, want) in [
+            (all.clone(), 100),
+            (TouchpadRun { scroll: false, ..all.clone() }, 70),
+            (TouchpadRun { drag: false, ..all.clone() }, 70),
+            (TouchpadRun { right: false, ..all.clone() }, 40),
+            (TouchpadRun { left: false, scroll: false, ..all.clone() }, 40),
+            (TouchpadRun { moved: false, ..all }, 10),
+        ] {
+            assert_eq!(points(Measured::Touchpad(run.clone())), Some(want), "{run:?}");
+        }
+        let touch = |missed| Measured::Touch(TouchRun { cells: 96, missed });
+        assert_eq!((points(touch(0)), points(touch(1))), (Some(100), Some(40)));
+    }
+
+    #[test]
+    fn sound_and_camera() {
+        let speakers = |left, right, rattle| points(Measured::Speakers(SpeakersRun { left, right, rattle }));
+        assert_eq!(speakers(true, true, false), Some(100));
+        assert_eq!(speakers(true, true, true), Some(60));
+        assert_eq!(speakers(false, true, true), Some(40));
+        assert_eq!(speakers(false, false, false), Some(10));
+        assert_eq!([Sound::Clear, Sound::Weak, Sound::Silent].map(|s| points(Measured::Mic(s))), [Some(100), Some(60), Some(10)]);
+        assert_eq!(
+            [Picture::Clear, Picture::Marks, Picture::Black].map(|p| points(Measured::Camera(p))),
+            [Some(100), Some(40), Some(10)]
+        );
+    }
+
+    #[test]
+    fn radios_and_ports() {
+        let wifi = |sent, lost| score(&Measured::Wifi(WifiRun { sent, lost, avg_ms: Some(3.0), signal_pct: Some(80) }));
+        for (lost, want) in [(0, 100), (1, 70), (4, 70), (5, 40), (40, 40)] {
+            assert_eq!(wifi(40, lost).points, Some(want), "{lost}");
+        }
+        assert_eq!((wifi(0, 0).points, wifi(0, 0).reasons), (None, vec![Reason::NotConnected]));
+        let bluetooth = |found| points(Measured::Bluetooth(BluetoothRun { found }));
+        assert_eq!((bluetooth(1), bluetooth(0)), (Some(100), None));
+        let ports = |worked, failed| points(Measured::Ports(PortsRun { worked, failed }));
+        assert_eq!([ports(3, 0), ports(2, 1), ports(1, 2), ports(0, 0)], [Some(100), Some(50), Some(30), None]);
+    }
+
+    #[test]
+    fn the_worst_screen_fault_wins() {
+        let clean = ScreenRun::default;
+        for (run, want) in [
+            (clean(), 100),
+            (ScreenRun { dead_pixels: 1, ..clean() }, 70),
+            (ScreenRun { dead_pixels: 3, ..clean() }, 50),
+            (ScreenRun { dead_pixels: 6, ..clean() }, 30),
+            (ScreenRun { broken: true, ..clean() }, 20),
+            (ScreenRun { uneven: true, ..clean() }, 60),
+            (ScreenRun { bleed: Bleed::Slight, ..clean() }, 90),
+            (ScreenRun { bleed: Bleed::Clear, ..clean() }, 60),
+            (ScreenRun { ghosting: true, ..clean() }, 100),
+            (ScreenRun { dead_pixels: 1, broken: true, ..clean() }, 20),
+        ] {
+            assert_eq!(points(Measured::Screen(run.clone())), Some(want), "{run:?}");
+        }
     }
 }
