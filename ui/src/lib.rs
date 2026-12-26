@@ -13,6 +13,7 @@ use gloo_timers::future::TimeoutFuture;
 use icons::Icon;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use oncore_device::record::About;
 use oncore_device::locks::{verdict, Check, Finding};
 use oncore_device::model::{Live, Section, Snapshot};
 use part::{PartPage, Status};
@@ -74,8 +75,8 @@ pub struct App {
     pub guide: RwSignal<Option<hand::Guide>>,
     /// «النتائج المحفوظة» مفتوحة
     pub results: RwSignal<bool>,
-    /// رقم أو اسم الجهاز
-    pub note: RwSignal<String>,
+    /// رقم أو اسم كل جهاز
+    pub notes: RwSignal<Vec<(About, String)>>,
 }
 
 impl App {
@@ -91,7 +92,7 @@ impl App {
             stopping: RwSignal::new(false),
             guide: RwSignal::new(None),
             results: RwSignal::new(false),
-            note: RwSignal::new(String::new()),
+            notes: RwSignal::new(vec![]),
         }
     }
 
@@ -101,6 +102,9 @@ impl App {
             self.stopping.set(false);
         }
         if self.snap.with_untracked(|old| *old != s) {
+            if let Some(m) = s.monitors.ready() {
+                self.notes.update(|n| n.retain(|(a, _)| a.plugged(m)));
+            }
             self.snap.set(s);
         }
         true
@@ -282,7 +286,7 @@ fn Home(app: App) -> impl IntoView {
             </For>
         </nav>
         <hand::HandSection app/>
-        <results::SaveCard app about=oncore_device::record::About::Machine/>
+        <results::SaveCard app about=About::Machine/>
     }
 }
 

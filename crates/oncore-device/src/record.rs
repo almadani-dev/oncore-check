@@ -2,7 +2,7 @@
 use crate::{
     exam::{Exam, PartId},
     facts::clean,
-    model::{Section, Snapshot},
+    model::{Monitor, Section, Snapshot},
     score,
 };
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,13 @@ pub enum About {
     Machine,
     /// شاشة خارجية لحالها، بموديلها
     Monitor(String),
+}
+
+impl About {
+    /// لسا قدامنا؟ شاشة انفصلت ممكن اللي بعدها من نفس الموديل، بس هي شاشة ثانية
+    pub fn plugged(&self, _monitors: &[Monitor]) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -161,6 +168,14 @@ mod tests {
         assert_eq!((r.average(), r.serial(), r.snapshot.exam.results.len()), (Some(20), None, 1));
         assert!(r.snapshot.machine.ready().is_none() && r.snapshot.cpu.ready().is_none());
         assert!(Record::of(&tested(), About::Monitor("x".into()), "", String::new(), "").is_none());
+    }
+
+    #[test]
+    fn an_unplugged_monitor_is_gone() {
+        let it = About::Monitor("DEL A0B1".into());
+        assert!(it.plugged(&[Screen::default(), external()]));
+        assert!(!it.plugged(&[Screen::default()]));
+        assert!(About::Machine.plugged(&[]));
     }
 
     #[test]

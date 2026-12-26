@@ -100,6 +100,8 @@ impl State {
         let live = reader.read();
         if reader.screens_changed() {
             if let Ok(list) = screens::read() {
+                // الشاشة الجاية ملف لحالها، حتى لو نفس الموديل
+                lock(&self.files).retain(|(a, _)| a.plugged(&list));
                 self.change(|s| {
                     s.exam.keep_monitors(&list);
                     s.monitors = Section::Ready(list);

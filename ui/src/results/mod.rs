@@ -38,6 +38,12 @@ struct Name {
     name: String,
 }
 
+impl App {
+    fn note(self, of: &About) -> String {
+        self.notes.with(|n| n.iter().find(|(a, _)| a == of).map(|(_, n)| n.clone())).unwrap_or_default()
+    }
+}
+
 pub async fn pdf(name: String) -> Result<Kept, String> {
     ask::<Kept>("save_pdf", Name { name }).await.map_err(|e| trouble(&e))
 }
@@ -82,10 +88,11 @@ pub fn SaidLine(said: Said) -> impl IntoView {
             {move || said.busy().then(|| view! { <p class="soft">{T.working}</p> })}
             {move || said.0.get().map(|r| match r {
                 Ok((open, kept)) => {
-                    let name = kept.name.clone();
+                    // بدون اسم: المجلد
+                    let name = Some(kept.name).filter(|n| !n.is_empty());
                     view! {
                         <p class="note good"><Icon path=icons::OK/><span>{fill(T.saved, &[&ltr(kept.path)])}</span></p>
-                        <button class="ghost" on:click=move |_| open_file(Some(name.clone()))>{open}</button>
+                        <button class="ghost" on:click=move |_| open_file(name.clone())>{open}</button>
                     }.into_any()
                 }
                 Err(e) => view! { <p class="note bad"><Icon path=icons::WARN/><span>{e}</span></p> }.into_any(),
@@ -111,19 +118,26 @@ pub fn SaveCard(app: App, about: About) -> impl IntoView {
     let machine = about == About::Machine;
     let ready = Memo::new(move |_| app.snap.with(|s| s.settled() && s.exam.running.is_none()));
     let off = move || !ready.get() || said.busy();
+    let about = StoredValue::new(about);
+    let note = move || about.with_value(|a| app.note(a));
     let go = move |report: bool| {
-        let save = Save { about: about.clone(), note: app.note.get_untracked() };
+        let save = Save { about: about.get_value(), note: untrack(note) };
         let open = if report { T.open_report } else { T.open_folder };
         said.follow(open, async move {
             let kept = ask::<Kept>("save_result", save).await.map_err(|e| trouble(&e))?;
             if report {
                 return pdf(kept.name).await;
             }
-            // زر المجلد: بدون اسم ملف
             Ok(Kept { name: String::new(), ..kept })
         });
     };
-    let (save, report) = (go.clone(), go);
+    let typed = move |e| {
+        let (of, text) = (about.get_value(), event_target_value(&e));
+        app.notes.update(|n| {
+            n.retain(|(a, _)| *a != of);
+            n.push((of, text));
+        });
+    };
     view! {
         <section class="card results" aria-label=T.result>
             <div class="say">
@@ -132,11 +146,11 @@ pub fn SaveCard(app: App, about: About) -> impl IntoView {
             </div>
             <label class="field">
                 <span>{T.note}</span>
-                <input type="text" maxlength="80" id="note" prop:value=move || app.note.get() on:input=move |e| app.note.set(event_target_value(&e))/>
+                <input type="text" maxlength="80" id="note" prop:value=note on:input=typed/>
             </label>
             <div class="acts">
-                <button class="main" id="save-pdf" disabled=off on:click=move |_| report(true)>{T.pdf}</button>
-                <button class="ghost" id="save" disabled=off on:click=move |_| save(false)>{T.keep}</button>
+                <button class="main" id="save-pdf" disabled=off on:click=move |_| go(true)>{T.pdf}</button>
+                <button class="ghost" id="save" disabled=off on:click=move |_| go(false)>{T.keep}</button>
                 {machine.then(|| view! {
                     <button class="ghost" id="results" on:click=move |_| app.results.set(true)>{T.results}</button>
                 })}
@@ -263,7 +277,8 @@ pub fn CloseQuestion(app: App) -> impl IntoView {
             }
         });
         for about in all {
-            if let Err(e) = ask::<Kept>("save_result", Save { about, note: app.note.get_untracked() }).await {
+            let note = untrack(|| app.note(&about));
+            if let Err(e) = ask::<Kept>("save_result", Save { about, note }).await {
                 return failed.set(Some(trouble(&e)));
             }
         }
