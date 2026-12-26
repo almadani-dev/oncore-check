@@ -1,5 +1,5 @@
 //! الفحص التلقائي: شو بينقاس لكل قطعة، وكم حصتها من الوقت.
-use crate::{health::Health, model::Disk};
+use crate::{health::Health, model::Disk, score::Score};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -134,27 +134,70 @@ pub fn biggest_drop(levels: &[f64], window: usize) -> f64 {
     levels.iter().enumerate().map(|(i, v)| v - after(i)).fold(0.0, f64::max)
 }
 
-/// القطع بترتيب الفحص ومدة كل وحدة. البطارية آخر إشي لأنها بدها فصل الشاحن
-pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(PartId, Duration)> {
-    let gpus = parts.iter().filter(|p| matches!(p, PartId::Gpu(_))).count().max(1) as u32;
-    let disks = parts.iter().filter(|p| matches!(p, PartId::Disk(_))).count().max(1) as u32;
-    // الترتيب والحصة من 100، والكروت والهاردات بتتقاسم حصتها
-    let share = |p: &PartId| match p {
-        PartId::Disk(_) => (0, 15, disks),
-        PartId::Ram => (1, 30, 1),
-        PartId::Cpu => (2, 25, 1),
-        PartId::Gpu(_) => (3, 20, gpus),
-        PartId::Battery => (4, 10, 1),
-    };
-    let mut parts = parts.to_vec();
-    parts.sort_by_key(|p| share(p).0);
-    parts
-        .into_iter()
-        .map(|p| {
-            let (_, percent, among) = share(&p);
-            (p, Duration::from_secs((minutes * 60 * percent / 100 / among) as u64))
-        })
-        .collect()
+/// شو لازم المستخدم يعمل قبل ما نكمّل
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Prompt {
+    PlugIn,
+    Unplug,
+}
+
+/// ليش الفحص وقف لحاله
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Notice {
+    LowBattery,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Running {
+    /// الهاردات بتنفحص مع بعض، والباقي وحدة وحدة
+    pub parts: Vec<PartId>,
+    pub prompt: Option<Prompt>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    /// ‏"2026-12-25 21:40"
+    pub at: String,
+    pub measured: Measured,
+    pub score: Score,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Exam {
+    pub running: Option<Running>,
+    pub notice: Option<Notice>,
+    pub results: Vec<(PartId, Outcome)>,
+}
+
+impl Exam {
+    pub fn result(&self, part: &PartId) -> Option<&Outcome> {
+        self.results.iter().find(|(p, _)| p == part).map(|(_, o)| o)
+    }
+
+    /// نتيجة جديدة بدل القديمة لنفس القطعة
+    pub fn record(&mut self, _part: PartId, _outcome: Outcome) {}
+}
+
+/// التقدّم بكل الفحص
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Progress {
+    pub pct: f64,
+    pub left_s: u32,
+}
+
+pub fn prompt(_step: &[PartId], _first: bool, _online: Option<bool>) -> Option<Prompt> {
+    None
+}
+
+/// بطارية قربت تخلص بدون شاحن: الفحص ممكن يطفي الجهاز
+pub fn too_low(_online: Option<bool>, _pct: Option<f64>) -> bool {
+    false
+}
+
+/// خطوات الفحص بالترتيب ومدة كل وحدة. البطارية آخر إشي لأنها بدها فصل الشاحن
+pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(Vec<PartId>, Duration)> {
+    vec![(parts.to_vec(), Duration::from_secs(minutes as u64))]
 }
 
 #[cfg(test)]
@@ -163,7 +206,7 @@ mod tests {
     use crate::model::Disk as Row;
     use PartId::*;
 
-    fn secs(minutes: u32, parts: &[PartId]) -> Vec<(PartId, u64)> {
+    fn secs(minutes: u32, parts: &[PartId]) -> Vec<(Vec<PartId>, u64)> {
         plan(minutes, parts).into_iter().map(|(p, d)| (p, d.as_secs())).collect()
     }
 
@@ -171,17 +214,57 @@ mod tests {
     fn ten_minutes_are_split_in_order() {
         let gpu = |n: &str| Gpu(n.into());
         assert_eq!(
-            secs(10, &[Cpu, Ram, Disk(0), Battery, gpu("a"), gpu("b")]),
-            [(Disk(0), 90), (Ram, 180), (Cpu, 150), (gpu("a"), 60), (gpu("b"), 60), (Battery, 60)]
+            secs(10, &[Cpu, Ram, Disk(0), Battery, gpu("a"), Disk(1), gpu("b")]),
+            [
+                (vec![Disk(0), Disk(1)], 90),
+                (vec![Ram], 180),
+                (vec![Cpu], 150),
+                (vec![gpu("a")], 60),
+                (vec![gpu("b")], 60),
+                (vec![Battery], 60)
+            ]
         );
-        assert_eq!(secs(20, &[Disk(0), Disk(1)]), [(Disk(0), 90), (Disk(1), 90)]);
     }
 
     #[test]
     fn one_part_keeps_its_share() {
-        assert_eq!(secs(5, &[Cpu]), [(Cpu, 75)]);
-        assert_eq!(secs(5, &[Cpu, Ram]), [(Ram, 90), (Cpu, 75)]);
+        assert_eq!(secs(5, &[Cpu]), [(vec![Cpu], 75)]);
+        assert_eq!(secs(5, &[Cpu, Ram]), [(vec![Ram], 90), (vec![Cpu], 75)]);
         assert_eq!(secs(5, &[]), []);
+    }
+
+    #[test]
+    fn charger_questions() {
+        use Prompt::*;
+        let (on, off) = (Some(true), Some(false));
+        assert_eq!(prompt(&[Disk(0)], true, off), Some(PlugIn));
+        assert_eq!(prompt(&[Disk(0)], true, on), None);
+        assert_eq!(prompt(&[Cpu], false, off), None, "جاوب مرة إنه بدّه يكمّل بدونه");
+        assert_eq!(prompt(&[Battery], false, on), Some(Unplug));
+        assert_eq!(prompt(&[Battery], true, on), Some(Unplug));
+        assert_eq!(prompt(&[Battery], true, off), None);
+        assert_eq!(prompt(&[Cpu], true, None), None, "كمبيوتر بدون بطارية");
+    }
+
+    #[test]
+    fn nearly_empty_battery_stops_the_exam() {
+        assert!(too_low(Some(false), Some(14.0)));
+        assert!(!too_low(Some(false), Some(15.0)));
+        assert!(!too_low(Some(true), Some(3.0)));
+        assert!(!too_low(None, None));
+        assert!(!too_low(Some(false), None));
+    }
+
+    #[test]
+    fn new_result_replaces_the_old_one() {
+        let outcome = |at: &str| Outcome { at: at.into(), measured: Measured::Ram(RamRun::default()), score: Score::default() };
+        let mut e = Exam::default();
+        e.record(Ram, outcome("1"));
+        e.record(Cpu, outcome("2"));
+        e.record(Ram, outcome("3"));
+        assert_eq!(e.results.len(), 2);
+        assert_eq!(e.result(&Ram).unwrap().at, "3");
+        assert_eq!(e.result(&Battery), None);
     }
 
     #[test]

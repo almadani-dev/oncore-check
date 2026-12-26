@@ -1,5 +1,8 @@
 //! شكل بيانات الجهاز. نفس أسماء ملفات `fixtures/`، فأي قراءة محفوظة بتنفتح بالبرنامج.
-use crate::health::Health;
+use crate::{
+    exam::{Exam, Progress},
+    health::Health,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -312,6 +315,7 @@ pub struct Snapshot {
     pub others: Section<Others>,
     pub locks: Section<Locks>,
     pub speed: Section<Speed>,
+    pub exam: Exam,
 }
 
 impl From<Device> for Snapshot {
@@ -331,6 +335,7 @@ impl From<Device> for Snapshot {
             others: Ready(Others { devices: d.devices, problem_devices: d.problem_devices }),
             locks: Ready(d.locks),
             speed: Ready(Speed::default()),
+            exam: Exam::default(),
         }
     }
 }
@@ -398,6 +403,8 @@ pub struct Live {
     pub disks: Vec<DiskLive>,
     pub gpus: Vec<GpuLive>,
     pub net: Vec<NetLive>,
+    /// فاضي إذا ما في فحص شغال
+    pub exam: Option<Progress>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
