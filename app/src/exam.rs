@@ -1,7 +1,7 @@
 //! الفحص على الجهاز نفسه: كل قطعة وحملها، والوقت، والشاحن، والإيقاف. الترتيب بـ `oncore_device::sequence`.
 use crate::elevated;
 use crate::reader::{lock, within, State};
-use oncore_device::{exam::*, health::*, model::*, score::score, sequence::*};
+use oncore_device::{exam::*, health::*, model::*, score::score, sequence::*, surface::*};
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
 use oncore_windows::{live, speed};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -48,6 +48,10 @@ impl Control {
         too_low(online, pct) && lock(&self.clock).since.is_some() && !self.stop.load(SeqCst)
     }
 
+    fn idle(&self) -> bool {
+        lock(&self.clock).since.is_none()
+    }
+
     fn begin(&self, step: Duration) {
         let mut c = lock(&self.clock);
         c.step = step;
@@ -75,7 +79,12 @@ pub fn start(state: &Arc<State>, owner: isize, minutes: u32, part: Option<PartId
     c.stop.store(false, SeqCst);
     *lock(&c.clock) = Clock { total: steps.iter().map(|s| s.1).sum(), ..Default::default() };
     // بيبيّن فوراً، حتى لو لسا بنستنّى قياس السرعة
-    state.change(|s| s.exam.running = Some(Running { parts: steps[0].0.clone(), prompt: None }));
+    state.change(|s| s.exam.running = Some(Running { parts: steps[0].0.clone(), prompt: None, job: None }));
+    alone(state, owner, move |run| sequence(&steps, run));
+}
+
+/// شغلة وحدة كل مرة، والجهاز ما بينام لحد ما تخلص. قبلها `Control::on` صار شغال
+fn alone(state: &Arc<State>, owner: isize, work: impl FnOnce(&Run) + Send + 'static) {
     let state = state.clone();
     spawn(move || {
         let run = Run { state: &state, owner };
@@ -86,9 +95,95 @@ pub fn start(state: &Arc<State>, owner: isize, minutes: u32, part: Option<PartId
                 run.pause();
             }
             unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) };
-            sequence(&steps, &run);
+            work(&run);
         });
     });
+}
+
+/// بيبلّش شغلة على هارد واحد، إذا ما في غيرها
+fn job(state: &Arc<State>, owner: isize, index: u32, job: Job, work: impl FnOnce(&Run) + Send + 'static) {
+    let c = &state.exam;
+    if c.on.swap(true, SeqCst) {
+        return;
+    }
+    c.stop.store(false, SeqCst);
+    *lock(&c.clock) = Clock::default();
+    state.change(|s| {
+        s.exam.notice = None;
+        s.exam.running = Some(Running { parts: vec![PartId::Disk(index)], prompt: None, job: Some(job) });
+    });
+    alone(state, owner, work);
+}
+
+/// كل سطح الهارد، قراءة بس. ساعات على هارد كبير بيلف، والمستخدم بيوقّف وقت ما بدّه
+pub fn start_surface(state: &Arc<State>, owner: isize, index: u32) {
+    job(state, owner, index, Job::Surface, move |run| {
+        let s = run.state;
+        let each = |now: &Surface| {
+            if s.exam.idle() {
+                s.exam.begin(Duration::ZERO);
+            }
+            *lock(&s.surface) = Some(now.clone());
+            !run.stopped()
+        };
+        let done = if s.snapshot().demo {
+            demo_surface(each);
+            Ok(())
+        } else if s.snapshot().admin {
+            disk::surface(index, each)
+        } else {
+            elevated::surface(owner, index, each)
+        };
+        let Some(mut map) = lock(&s.surface).take() else {
+            // ولا سطر وصل: المدير انرفض، أو الهارد ما انفتح
+            if done.is_err() {
+                s.change(|s| s.exam.notice = Some(Notice::NeedsAdmin));
+            }
+            return;
+        };
+        match map.ended {
+            Ended::Gone => return s.change(|s| s.exam.notice = Some(Notice::DiskGone)),
+            Ended::Running => map.ended = Ended::Stopped,
+            _ => {}
+        }
+        s.update_disk(index, |d| d.surface = Some(map));
+    });
+}
+
+/// خريطة تمثيلية بعشر ثواني
+fn demo_surface(mut each: impl FnMut(&Surface) -> bool) {
+    const MB: u64 = 166 << 20;
+    let mut map = Surface::new(6000 * MB);
+    for i in 0..6000u64 {
+        let ms = if i % 977 == 0 { 210 } else if i % 311 < 9 { 80 } else { 4 };
+        map.note(i * MB, MB, Some(Duration::from_millis(ms)));
+        map.secs = (i + 1) as f64 * 0.09;
+        if i % 120 == 119 {
+            map.ended = if i == 5999 { Ended::Complete } else { Ended::Running };
+            if !each(&map) {
+                return;
+            }
+            sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+impl State {
+    /// بيزيد على نتيجة الهارد، وبيحكم من جديد. بدون فحص قبله بيبلّش من صحته
+    pub fn update_disk(&self, index: u32, f: impl FnOnce(&mut DiskRun)) {
+        self.change(|s| {
+            let part = PartId::Disk(index);
+            let mut run = match s.exam.result(&part).map(|o| &o.measured) {
+                Some(Measured::Disk(d)) => d.clone(),
+                _ => {
+                    let Some(d) = s.disks.ready().and_then(|d| d.disks.iter().find(|d| d.index == Some(index))) else { return };
+                    DiskRun::of(d, d.health.clone(), None, None)
+                }
+            };
+            f(&mut run);
+            s.exam.record(part, judge(Measured::Disk(run)));
+        });
+    }
 }
 
 pub fn judge(measured: Measured) -> Outcome {
@@ -102,6 +197,7 @@ struct Finish<'a>(&'a State);
 impl Drop for Finish<'_> {
     fn drop(&mut self) {
         unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        *lock(&self.0.surface) = None;
         self.0.change(|s| s.exam.running = None);
         self.0.exam.on.store(false, SeqCst);
     }
@@ -239,7 +335,12 @@ impl Run<'_> {
             .filter_map(|d| {
                 let disk = found.disks.iter().find(|x| x.index == Some(d.index))?;
                 let measured = system_mbps.filter(|_| system == Some(disk));
-                Some((PartId::Disk(d.index), Measured::Disk(DiskRun::of(disk, d.health, measured, d.scan))))
+                let part = PartId::Disk(d.index);
+                let mut run = DiskRun::of(disk, d.health, measured, d.scan);
+                if let Some(old) = s.exam.result(&part) {
+                    run.keep(&old.measured);
+                }
+                Some((part, Measured::Disk(run)))
             })
             .collect()
     }
@@ -267,6 +368,7 @@ impl Run<'_> {
                     kind: disk.map(DiskKind::of).unwrap_or_default(),
                     read_mbps: scan.mbps,
                     scan: Some(scan),
+                    surface: None,
                 })
             }
             PartId::Gpu(name) => {

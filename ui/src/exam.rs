@@ -33,7 +33,7 @@ pub fn name(part: &PartId, s: &Snapshot) -> String {
     }
 }
 
-fn clock(secs: u64) -> String {
+pub fn clock(secs: u64) -> String {
     ltr(format!("{}:{:02}", secs / 60, secs % 60))
 }
 
@@ -41,7 +41,7 @@ fn percent(v: f64) -> String {
     ltr(format!("{:.0}%", v * 100.0))
 }
 
-fn mbps(v: f64) -> String {
+pub fn mbps(v: f64) -> String {
     ltr(format!("{v:.0} MB/s"))
 }
 
@@ -101,6 +101,12 @@ pub fn reason(r: &Reason) -> (Tone, String) {
         Reason::SteadyLow(v) => (Warn, fill(T.why_steady_low, &[&percent(*v)])),
         Reason::Collapsed(v) => (Warn, fill(T.why_collapsed, &[&percent(*v)])),
         Reason::NotScanned => (Warn, T.why_not_scanned.into()),
+        Reason::SurfaceClean(b) => (Good, fill(T.why_surface_clean, &[&decimal(*b)])),
+        Reason::SurfacePartial(p) => (Quiet, fill(T.why_surface_partial, &[&ltr(format!("{p:.0}%"))])),
+        Reason::SurfaceErrors(n) => (Bad, fill(T.why_surface_errors, &[&places(*n)])),
+        Reason::SurfaceSilent => (Bad, T.why_surface_silent.into()),
+        Reason::HealthPct(p) => (if *p >= 80 { Quiet } else { Bad }, fill(T.health_pct, &[&format!("{p}%")])),
+        Reason::HealthLoss { id, count, pct } => (Warn, crate::disk::loss((*id, *count, *pct))),
         Reason::Worked(h) => (Warn, fill(T.why_worked, &[&count(*h, &T.hours)])),
         Reason::WrongAnswers(n) => (Bad, fill(T.why_wrong, &[&count(*n, &T.errors)])),
         Reason::DriverLost => (Bad, T.why_lost.into()),
@@ -181,7 +187,13 @@ pub fn Running(app: App) -> impl IntoView {
         <section class="card exam running" aria-label=T.exam>
             <div class="say" role="status">
                 {move || match prompt.get() {
-                    None => view! { <b>{fill(T.exam_now, &[&names.get().unwrap_or_default()])}</b> }.into_any(),
+                    None => {
+                        let what = match running.get().and_then(|r| r.job) {
+                            None => T.exam_now,
+                            Some(Job::Surface) => T.surface_now,
+                        };
+                        view! { <b>{fill(what, &[&names.get().unwrap_or_default()])}</b> }.into_any()
+                    }
                     Some(p) => {
                         let (icon, title, why) = match p {
                             Prompt::PlugIn => (icons::PLUG, T.plug_in, T.plug_in_why),
@@ -247,12 +259,15 @@ pub fn ExamBar(app: App) -> impl IntoView {
 /// ليش الفحص وقف لحاله
 #[component]
 fn Notes(app: App) -> impl IntoView {
-    let low = Memo::new(move |_| app.snap.with(|s| s.exam.notice == Some(Notice::LowBattery)));
-    view! {
-        <Show when=move || low.get()>
-            <p class="note warn" role="status"><Icon path=icons::WARN/>{T.low_battery}</p>
-        </Show>
-    }
+    let notice = Memo::new(move |_| app.snap.with(|s| s.exam.notice));
+    move || notice.get().map(|n| {
+        let text = match n {
+            Notice::LowBattery => T.low_battery,
+            Notice::NeedsAdmin => T.needs_admin,
+            Notice::DiskGone => T.disk_gone,
+        };
+        view! { <p class="note warn" role="status"><Icon path=icons::WARN/>{text}</p> }
+    })
 }
 
 /// «محسوب من 6 قطع من أصل 15»: 97 من ست قطع مش زي 97 من الكل

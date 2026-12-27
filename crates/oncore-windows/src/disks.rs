@@ -9,7 +9,8 @@ use serde::Deserialize;
 use std::ffi::c_void;
 use windows::core::{Owned, HSTRING};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, GENERIC_READ, GENERIC_WRITE, HANDLE};
-use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+use windows::Win32::Storage::IscsiDisc::*;
+use windows::Win32::Storage::FileSystem::{BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows::Win32::System::{Ioctl::*, IO::DeviceIoControl};
 
 /// الهاردات الداخلية. الفلاشات والهاردات الخارجية تبعت الفاحص نفسه، فما بتنعرض
@@ -133,6 +134,85 @@ fn words(list: &[u32]) -> Vec<u8> {
     list.iter().flat_map(|w| w.to_le_bytes()).collect()
 }
 
+/// شو الهارد بيقول عن حاله
+#[derive(Default)]
+struct Card {
+    model: String,
+    usb: bool,
+}
+
+fn card(h: &Owned<HANDLE>) -> Card {
+    let mut out = [0u8; 1024];
+    let query = words(&[StorageDeviceProperty.0 as u32, PropertyStandardQuery.0 as u32, 0]);
+    if ask(h, IOCTL_STORAGE_QUERY_PROPERTY, &query, &mut out).is_err() {
+        return Card::default();
+    }
+    // ‏STORAGE_DEVICE_DESCRIPTOR: أماكن الأسماء جوّا نفس الجواب
+    let name = |at: usize| match word(&out, at) {
+        0 => String::new(),
+        at => out[at.min(out.len())..].iter().take_while(|b| **b != 0).map(|b| *b as char).collect(),
+    };
+    Card { model: format!("{} {}", name(12).trim(), name(16).trim()).trim().into(), usb: word(&out, 28) == BusTypeUsb.0 as usize }
+}
+
+/// أمر ATA بيرجّع قطاع واحد. قراءة بس: كل الأوامر اللي منبعتها مكتوبة تحت
+#[derive(Clone, Copy)]
+struct Task {
+    feature: u8,
+    /// ‏LBA من الأوطى
+    lba: [u8; 3],
+    command: u8,
+    wide: bool,
+}
+
+const fn smart(feature: u8) -> Task {
+    Task { feature, lba: [1, SMART_CYL_LOW as u8, SMART_CYL_HI as u8], command: SMART_CMD as u8, wide: false }
+}
+
+/// ‏READ LOG EXT: ‏Device Statistics، صفحة العمر
+const WEAR: Task = Task { feature: 0, lba: [4, 7, 0], command: 0x2F, wide: true };
+const SECONDS: u32 = 5;
+
+fn direct(h: &Owned<HANDLE>, t: Task) -> windows::core::Result<Vec<u8>> {
+    #[repr(C)]
+    struct Ask(ATA_PASS_THROUGH_EX, [u8; 512]);
+    let mut a = Ask(Default::default(), [0; 512]);
+    a.0.Length = size_of::<ATA_PASS_THROUGH_EX>() as u16;
+    a.0.AtaFlags = (ATA_FLAGS_DATA_IN | ATA_FLAGS_DRDY_REQUIRED | if t.wide { ATA_FLAGS_48BIT_COMMAND } else { 0 }) as u16;
+    a.0.DataTransferLength = 512;
+    a.0.TimeOutValue = SECONDS;
+    a.0.DataBufferOffset = std::mem::offset_of!(Ask, 1);
+    a.0.CurrentTaskFile = [t.feature, 1, t.lba[0], t.lba[1], t.lba[2], 0xA0, t.command, 0];
+    pass(h, IOCTL_ATA_PASS_THROUGH, &mut a)?;
+    // بت 0 بالحالة: الهارد رفض الأمر
+    Ok(if a.0.CurrentTaskFile[6] & 1 == 0 { a.1.to_vec() } else { vec![] })
+}
+
+/// نفس الأمر لهارد جوّا علبة USB: المعيار اسمه SAT، والعلبة هي اللي بتترجمه
+fn through_usb(h: &Owned<HANDLE>, t: Task) -> windows::core::Result<Vec<u8>> {
+    #[repr(C)]
+    struct Ask(SCSI_PASS_THROUGH, [u8; 32], [u8; 512]);
+    let mut a = Ask(Default::default(), [0; 32], [0; 512]);
+    a.0.Length = size_of::<SCSI_PASS_THROUGH>() as u16;
+    a.0.SenseInfoLength = 32;
+    a.0.SenseInfoOffset = std::mem::offset_of!(Ask, 1) as u32;
+    a.0.DataIn = SCSI_IOCTL_DATA_IN as u8;
+    a.0.DataTransferLength = 512;
+    a.0.TimeOutValue = SECONDS;
+    a.0.DataBufferOffset = std::mem::offset_of!(Ask, 2);
+    // ‏ATA PASS-THROUGH (16): قراءة PIO، وقطاع واحد من الهارد
+    a.0.CdbLength = 16;
+    let [low, mid, high] = t.lba;
+    a.0.Cdb = [0x85, 4 << 1 | t.wide as u8, 0x0E, 0, t.feature, 0, 1, 0, low, 0, mid, 0, high, 0xA0, t.command, 0];
+    pass(h, IOCTL_SCSI_PASS_THROUGH, &mut a)?;
+    Ok(if a.0.ScsiStatus == 0 { a.2.to_vec() } else { vec![] })
+}
+
+fn pass<T>(h: &Owned<HANDLE>, code: u32, data: &mut T) -> windows::core::Result<()> {
+    let (p, size) = ((&raw mut *data).cast(), size_of::<T>() as u32);
+    unsafe { DeviceIoControl(**h, code, Some(p), size, Some(p), size, Some(&mut 0), None) }
+}
+
 fn nvme_log(h: &Owned<HANDLE>) -> windows::core::Result<Vec<u8>> {
     const HEAD: usize = 8;
     const REQUEST: usize = 40;
@@ -194,10 +274,16 @@ pub fn health(index: u32) -> Health {
             Err(e) => denied |= refused(&e),
         }
         if access != 0 {
-            let values = ata_sector(&h, READ_ATTRIBUTES as u8).unwrap_or_default();
-            let limits = ata_sector(&h, READ_THRESHOLDS as u8).unwrap_or_default();
+            let card = card(&h);
+            let (sector, log): (fn(&_, u8) -> _, fn(&_, Task) -> _) = if card.usb {
+                (|h, feature| through_usb(h, smart(feature)), through_usb)
+            } else {
+                (ata_sector, direct)
+            };
+            let values = sector(&h, READ_ATTRIBUTES as u8).unwrap_or_default();
+            let limits = sector(&h, READ_THRESHOLDS as u8).unwrap_or_default();
             if let Some(d) = from_ata(&values, &limits) {
-                return Health::Ready(d);
+                return Health::Ready(d.with_life(&card.model, &log(&h, WEAR).unwrap_or_default()));
             }
             denied = false;
         }

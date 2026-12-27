@@ -2,7 +2,7 @@
 //!   cargo xtask ui          بيبني الواجهة بـ target/ui
 //!   cargo xtask build       الواجهة، بعدها البرنامج: target/release/oncore-check.exe
 //!   cargo xtask check       بيتأكد إن الملف بيشتغل على ويندوز نضيف (بدون مكتبات زيادة)
-//!   cargo xtask shot <dir>  بيصوّر البرنامج وهو شغال، وبيفشل إذا الواجهة فيها أخطاء
+//!   cargo xtask shot <dir>  بيصوّر البرنامج وهو شغال، وبيفشل إذا الواجهة فيها أخطاء. بعده أسماء صفحات: هي بس
 mod shot;
 
 use std::{env, error::Error, fs, path::Path, process::Command};
@@ -24,8 +24,8 @@ fn main() -> Res {
             .and_then(|_| cargo(&["build", "--release", "-p", "oncore-check"]))
             .and_then(|_| check()),
         ["check"] => check(),
-        ["shot", dir] => shot::run(Path::new(dir)),
-        _ => Err("cargo xtask <ui | build | check | shot DIR>".into()),
+        ["shot", dir, ref only @ ..] => shot::run(Path::new(dir), only),
+        _ => Err("cargo xtask <ui | build | check | shot DIR [PAGE...]>".into()),
     }
 }
 

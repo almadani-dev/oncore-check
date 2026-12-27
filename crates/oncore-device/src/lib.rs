@@ -13,4 +13,5 @@ pub mod model;
 pub mod record;
 pub mod score;
 pub mod sequence;
+pub mod surface;
 pub mod usb;

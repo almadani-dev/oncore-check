@@ -5,6 +5,7 @@ use oncore_device::{
     health::Health,
     model::*,
     record::About,
+    surface::Surface,
 };
 use oncore_windows::{disks, live::LiveReader, screens, specs, speed, Res};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,7 @@ pub struct State {
     measuring: AtomicBool,
     ticks: AtomicU32,
     pub exam: Control,
+    pub surface: Mutex<Option<Surface>>,
     /// كم نتيجة بالإيد انحفظت
     pub recorded: AtomicU32,
     /// نتائج انحفظت بملف
@@ -96,7 +98,7 @@ impl State {
         let mut live =
             if snapshot.demo { demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot) } else { self.read_live() };
         live.rev = self.rev.load(SeqCst);
-        live.exam = self.exam.progress();
+        live.exam = self.exam.progress().map(|p| lock(&self.surface).as_ref().map_or(p, Surface::progress));
         live.closing = lock(&self.closing).is_some();
         live
     }

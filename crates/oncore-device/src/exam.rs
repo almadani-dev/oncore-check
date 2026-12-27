@@ -4,6 +4,7 @@ use crate::{
     health::{Health, Warning},
     model::{Disk, Snapshot},
     score::Score,
+    surface::Surface,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -87,6 +88,8 @@ pub struct DiskRun {
     pub kind: DiskKind,
     pub read_mbps: Option<f64>,
     pub scan: Option<Scan>,
+    /// فحص السطح كله، إذا انطلب
+    pub surface: Option<Surface>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -142,7 +145,7 @@ impl DiskRun {
                 h.warnings.push(Warning::Predicted);
             }
         }
-        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan }
+        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan, surface: None }
     }
 }
 
@@ -203,6 +206,10 @@ pub enum Prompt {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Notice {
     LowBattery,
+    /// ويندوز سأل عن المدير والجواب كان لأ
+    NeedsAdmin,
+    /// الهارد انفصل وهو عم ينفحص
+    DiskGone,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -210,6 +217,14 @@ pub struct Running {
     /// الهاردات بتنفحص مع بعض، والباقي وحدة وحدة
     pub parts: Vec<PartId>,
     pub prompt: Option<Prompt>,
+    /// شغلة على هارد واحد انطلبت لحالها، مش الفحص التلقائي
+    #[serde(default)]
+    pub job: Option<Job>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Job {
+    Surface,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -226,6 +241,15 @@ pub struct Exam {
     pub running: Option<Running>,
     pub notice: Option<Notice>,
     pub results: Vec<(PartId, Outcome)>,
+}
+
+impl DiskRun {
+    /// فحص جديد ما بيمسح اللي انطلب لحاله من قبل
+    pub fn keep(&mut self, old: &Measured) {
+        if let Measured::Disk(old) = old {
+            self.surface = self.surface.take().or(old.surface.clone());
+        }
+    }
 }
 
 impl Exam {
@@ -407,6 +431,17 @@ mod tests {
         assert_eq!((warnings(&ok), ok.kind, ok.read_mbps), (vec![], DiskKind::Nvme, Some(2000.0)));
         assert_eq!(warnings(&run("Unhealthy", vec![])), [Warning::Predicted]);
         assert_eq!(warnings(&run("Warning", vec![Warning::Spare])), [Warning::Spare]);
+    }
+
+    #[test]
+    fn a_new_exam_keeps_the_surface_map() {
+        let old = Measured::Disk(DiskRun { surface: Some(Surface::new(5)), ..Default::default() });
+        let mut run = DiskRun::default();
+        run.keep(&old);
+        assert_eq!(run.surface, Some(Surface::new(5)));
+        run.surface = Some(Surface::new(9));
+        run.keep(&old);
+        assert_eq!(run.surface, Some(Surface::new(9)));
     }
 
     #[test]

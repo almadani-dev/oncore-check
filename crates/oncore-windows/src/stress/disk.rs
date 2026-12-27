@@ -1,7 +1,11 @@
 //! قراءة عيّنات من كل الهارد، بصلاحية مدير. قراءة بس، والمحتوى بينرمى مكانه.
 use super::Ctl;
 use crate::{text, Res};
-use oncore_device::{exam::Scan, health::Health};
+use oncore_device::{
+    exam::Scan,
+    health::Health,
+    surface::{Ended, Surface, PATIENCE},
+};
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
@@ -25,6 +29,13 @@ const ENOUGH_ERRORS: u64 = 20;
 
 #[repr(C, align(4096))]
 struct Block([u8; BLOCK]);
+
+impl Block {
+    /// على الذاكرة مباشرة: 1 ميجا كبيرة على مكدّس الخيط
+    fn new() -> Box<Self> {
+        unsafe { Box::<Self>::new_zeroed().assume_init() }
+    }
+}
 
 /// هارد واقف عن الرد: ويندوز بيضل يستنّاه دقايق، ونحنا لأ
 const GRACE: Duration = Duration::from_secs(15);
@@ -69,8 +80,71 @@ pub fn scan_all(indexes: &[u32], time: Duration, mut each: impl FnMut(&[Scanned]
     stop.store(true, Relaxed);
 }
 
-/// `seen` بتاخد النتيجة بعد كل قراءة
-pub fn scan(index: u32, ctl: &Ctl, mut seen: impl FnMut(&Scan)) -> Res<()> {
+/// أخطاء بتكفي للحكم. هارد عم يموت كل خطأ فيه بياخد ثواني
+const ENOUGH_BAD: u64 = 100;
+
+/// كل الهارد من أوله لآخره. `each` بتاخد الخريطة كل ربع ثانية وبترجّع إذا نكمّل
+pub fn surface(index: u32, mut each: impl FnMut(&Surface) -> bool) -> Res<()> {
+    let (file, size) = open(index)?;
+    let map = Arc::new(Mutex::new(Surface::new(size)));
+    let stop = Arc::new(AtomicBool::new(false));
+    let lock = |m: &Mutex<Surface>| m.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    // خيط لحاله: لو الهارد علّق ما بيعلّقنا معه
+    std::thread::spawn({
+        let (map, stop) = (map.clone(), stop.clone());
+        move || {
+            let mut block = Block::new();
+            let start = Instant::now();
+            let (mut at, mut ended) = (0, Ended::Complete);
+            while at < size {
+                if stop.load(Relaxed) {
+                    return;
+                }
+                let part = &mut block.0[..(size - at).min(BLOCK as u64) as usize];
+                let began = Instant::now();
+                let got = file.seek_read(part, at);
+                let took = began.elapsed();
+                if got.as_ref().is_err_and(gone) {
+                    ended = Ended::Gone;
+                    break;
+                }
+                let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
+                m.note(at, part.len() as u64, got.is_ok().then_some(took));
+                m.secs = start.elapsed().as_secs_f64();
+                at += part.len() as u64;
+                if m.errors >= ENOUGH_BAD {
+                    ended = Ended::Stopped;
+                    break;
+                }
+            }
+            map.lock().unwrap_or_else(|e| e.into_inner()).ended = ended;
+        }
+    });
+    let (mut last, mut moved) = (0, Instant::now());
+    loop {
+        std::thread::sleep(Duration::from_millis(250));
+        let mut now = lock(&map);
+        if now.read != last {
+            (last, moved) = (now.read, Instant::now());
+        }
+        if now.ended == Ended::Running && moved.elapsed() > PATIENCE {
+            now.ended = Ended::Silent;
+        }
+        if !each(&now) || now.ended != Ended::Running {
+            break;
+        }
+    }
+    stop.store(true, Relaxed);
+    Ok(())
+}
+
+/// الهارد انفصل، مش قطاع خربان
+fn gone(e: &std::io::Error) -> bool {
+    // ‏NOT_READY، ‏DEV_NOT_EXIST، ‏NO_SUCH_DEVICE، ‏DEVICE_NOT_CONNECTED، ‏DEVICE_REMOVED، ‏INVALID_HANDLE، ‏FILE_INVALID
+    matches!(e.raw_os_error(), Some(21 | 55 | 433 | 1167 | 1617 | 6 | 1006))
+}
+
+fn open(index: u32) -> Res<(File, u64)> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(FILE_FLAG_NO_BUFFERING.0)
@@ -90,12 +164,14 @@ pub fn scan(index: u32, ctl: &Ctl, mut seen: impl FnMut(&Scan)) -> Res<()> {
         )
         .map_err(text)?;
     }
-    let blocks = size as u64 / BLOCK as u64;
-    if blocks == 0 {
-        return Err("empty".into());
-    }
-    // على الذاكرة مباشرة: 1 ميجا كبيرة على مكدّس الخيط
-    let mut block = unsafe { Box::<Block>::new_zeroed().assume_init() };
+    if size < BLOCK as i64 { Err("empty".into()) } else { Ok((file, size as u64)) }
+}
+
+/// `seen` بتاخد النتيجة بعد كل قراءة
+pub fn scan(index: u32, ctl: &Ctl, mut seen: impl FnMut(&Scan)) -> Res<()> {
+    let (file, size) = open(index)?;
+    let blocks = size / BLOCK as u64;
+    let mut block = Block::new();
     let mut out = Scan { mbps: straight(&file, blocks, &mut block, ctl), ..Default::default() };
     let mut i = 0u64;
     while i < blocks && !ctl.over() && out.errors < ENOUGH_ERRORS {
@@ -104,7 +180,7 @@ pub fn scan(index: u32, ctl: &Ctl, mut seen: impl FnMut(&Scan)) -> Res<()> {
         let start = Instant::now();
         match file.seek_read(&mut block.0, at) {
             Ok(n) => out.read_bytes += n as u64,
-            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Err(text(e)),
+            Err(e) if e.kind() == ErrorKind::PermissionDenied || gone(&e) => return Err(text(e)),
             Err(_) => out.errors += 1,
         }
         out.slow += (start.elapsed() > SLOW) as u64;

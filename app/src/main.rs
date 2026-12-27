@@ -10,6 +10,7 @@ mod runtime;
 use oncore_device::{
     exam::PartId,
     model::{Live, Snapshot},
+    surface::Surface,
 };
 use reader::State;
 use std::path::Path;
@@ -63,6 +64,17 @@ fn skip_prompt(s: Shared) {
 }
 
 #[tauri::command(async)]
+fn start_surface(s: Shared, window: WebviewWindow, index: u32) {
+    exam::start_surface(s.inner(), owner(&window), index);
+}
+
+/// خريطة السطح وهو عم ينقرأ. بعدها بتصير جزء من نتيجة الهارد
+#[tauri::command(async)]
+fn surface(s: Shared) -> Option<Surface> {
+    reader::lock(&s.surface).clone()
+}
+
+#[tauri::command(async)]
 fn save_capture(s: Shared, app: AppHandle) -> Result<String, String> {
     s.save(&results::places(&app)).map(|p| p.display().to_string())
 }
@@ -76,6 +88,10 @@ fn main() {
         }
         [elevated::SCAN, pipe, indexes, seconds] => {
             elevated::serve_scan(pipe, indexes, seconds);
+            return;
+        }
+        [elevated::SURFACE, pipe, index] => {
+            elevated::serve_surface(pipe, index);
             return;
         }
         ["--demo", file] => State::demo(Path::new(file)).expect("demo file"),
@@ -108,6 +124,8 @@ fn main() {
             start_exam,
             stop_exam,
             skip_prompt,
+            start_surface,
+            surface,
             save_capture,
             hand::record_hand,
             hand::wifi_test,

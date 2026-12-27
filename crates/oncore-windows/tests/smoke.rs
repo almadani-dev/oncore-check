@@ -134,6 +134,24 @@ fn disk_samples_are_readable() {
 }
 
 #[test]
+fn the_whole_surface_is_read_and_stops_when_asked() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    let (start, mut last) = (Instant::now(), None);
+    let done = disk::surface(0, |now| {
+        last = Some(now.clone());
+        start.elapsed() < Duration::from_secs(2)
+    });
+    if done.is_err() {
+        assert!(!unsafe { windows::Win32::UI::Shell::IsUserAnAdmin() }.as_bool(), "{done:?}");
+        return;
+    }
+    let map = last.unwrap();
+    println!("{} MB, {:?} MB/s, {} slow", map.read >> 20, map.mbps(), map.slow);
+    assert!(map.read > 16 << 20 && map.errors == 0 && map.total > map.read);
+    assert!(start.elapsed() < Duration::from_secs(4));
+}
+
+#[test]
 fn battery_without_a_battery_is_not_tested() {
     let r = timed(3, |c| battery::run(c, None));
     assert_eq!((r.secs, r.health_pct), (0.0, None));

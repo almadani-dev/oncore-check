@@ -22,7 +22,7 @@ pub trait Bench {
 pub fn sequence(steps: &[(Vec<PartId>, Duration)], bench: &impl Bench) {
     bench.change(|e| e.notice = None);
     for (i, (step, time)) in steps.iter().enumerate() {
-        let show = |prompt| bench.change(|e| e.running = Some(Running { parts: step.clone(), prompt }));
+        let show = |prompt| bench.change(|e| e.running = Some(Running { parts: step.clone(), prompt, job: None }));
         let (online, pct) = bench.power();
         // فصل الشاحن عن بطارية شبه فاضية بيطفي الجهاز
         let ask = prompt(step, i == 0, online).filter(|p| *p != Prompt::Unplug || !too_low(Some(false), pct));

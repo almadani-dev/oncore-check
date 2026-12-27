@@ -162,6 +162,25 @@ h2+dl{margin-top:4px}
 dt{color:var(--soft);overflow-wrap:normal}
 dd{font-weight:500;text-align:end}
 
+/* خريطة سطح الهارد. الأزرق من فاتح لغامق للسرعة، والشكل للي فيه مشكلة: نقطة أو × */
+.scan-card{display:grid;gap:14px}
+.surface{display:grid;grid-template-columns:repeat(auto-fill,minmax(13px,1fr));gap:3px}
+.surface i{aspect-ratio:1;border-radius:3px;background:var(--up);box-shadow:inset 0 0 0 1px var(--edge);display:grid;place-items:center;font:700 11px/1 var(--sans);color:#fff}
+.surface .g{background:light-dark(#7cc6e6,#0a6f97);box-shadow:none}
+.surface .f{background:light-dark(#3d9cc8,#2fa3cf);box-shadow:none}
+.surface .s{background:light-dark(#17638c,#9adcf5);box-shadow:none}
+.surface .v{background:light-dark(#8a5200,#ffc163);box-shadow:none}
+.surface .v::after{content:"";width:34%;aspect-ratio:1;border-radius:50%;background:light-dark(#fff,#011739)}
+.surface .b{background:light-dark(#b3202f,#ff8c96);box-shadow:none;color:light-dark(#fff,#011739)}
+.surface .b::after{content:"×"}
+.legend{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px}
+.legend li{display:flex;gap:7px;align-items:center}
+.legend .surface{display:inline-grid;grid-template-columns:15px}
+.log summary{cursor:pointer;font-weight:700;min-height:28px}
+.log summary:focus-visible{outline:3px solid var(--acc-ink);outline-offset:4px;border-radius:6px}
+.log[open] summary{margin-bottom:6px}
+.log .hurt>*{color:var(--warn);font-weight:700}
+
 /* الفحص بالإيد */
 /* ملء الشاشة عن جد: بدون مكان شريط النزول */
 html:has(.touch,.stage){scrollbar-gutter:auto;overflow:hidden}

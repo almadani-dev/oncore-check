@@ -157,7 +157,7 @@ fn screen_test(p: &mut Page, dir: &Path) -> Res {
     p.wait("الزر بعد التسكير", "document.getElementById('open-screen')?.disabled === false")
 }
 
-pub fn run(dir: &Path) -> Res {
+pub fn run(dir: &Path, only: &[&str]) -> Res {
     let mut p = Page::open(|u| !is_test(u))?;
     p.wait("أول قراءة", "document.body.dataset.ready === '1'")?;
     // عشان يبيّن رسم آخر دقيقة
@@ -166,8 +166,9 @@ pub fn run(dir: &Path) -> Res {
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu"] } else { &["real"] };
-    for page in pages {
+    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface"] } else { &["real"] };
+    let wanted = |page: &str| only.is_empty() || only.contains(&page);
+    for page in pages.iter().filter(|p| wanted(p)) {
         // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
         let (click, shown) = match *page {
             "running" => ("exam-all", ".exam.running"),
@@ -180,11 +181,17 @@ pub fn run(dir: &Path) -> Res {
             "speakers" => ("hand-Speakers", ".guide .card"),
             "ports" => ("hand-Ports", ".stepper"),
             "cpu" => ("card-Cpu", ".mark"),
+            "disk" => ("card-Disk-0-", ".scan-card"),
+            "surface" => ("card-Disk-0-", ".scan-card"),
             _ => ("", "main"),
         };
         p.eval(LEAVE)?;
         p.click(click)?;
         p.wait(page, &format!("!!document.querySelector('{shown}')"))?;
+        if *page == "surface" {
+            p.click("surface")?;
+            p.wait("نص السطح", "document.querySelectorAll('.scan-card>.surface .u').length < 330")?;
+        }
         if *page == "results" {
             file(&mut p, "excel")?;
         }
@@ -212,7 +219,8 @@ pub fn run(dir: &Path) -> Res {
             }
         }
     }
-    if demo {
+    if demo && !only.is_empty() {
+    } else if demo {
         screen_test(&mut p, dir)?;
         count += 1;
     } else {

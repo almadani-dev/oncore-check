@@ -1,5 +1,6 @@
 //! واجهة «فاحص»: Rust بينترجم لـ WebAssembly، وبيحكي مع البرنامج عن طريق أوامر Tauri.
 mod cards;
+mod disk;
 mod exam;
 mod hand;
 mod icons;

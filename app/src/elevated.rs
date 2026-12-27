@@ -1,6 +1,6 @@
 //! صحة الهارد بصلاحية مدير. الواجهة بتضل بصلاحية عادية، ونسخة ثانية من نفس الملف بتقرأ الصحة،
 //! بتبعتها بأنبوب، وبتسكّر. هالنسخة ما بتستقبل أوامر: اسم الأنبوب، وأرقام الهاردات، وكم ثانية بس.
-use oncore_device::health::Health;
+use oncore_device::{health::Health, surface::Surface};
 use oncore_windows::{disks, stress::disk};
 use std::collections::hash_map::RandomState;
 use std::fs::{File, OpenOptions};
@@ -16,9 +16,12 @@ use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCL
 
 pub const FLAG: &str = "--read-health";
 pub const SCAN: &str = "--scan-disk";
+pub const SURFACE: &str = "--read-surface";
 const ANSWER_LIMIT: u64 = 1 << 20;
 /// سطر كل ربع ثانية لحد 10 دقايق
 const SCAN_LIMIT: u64 = 1 << 27;
+/// سطر صغير كل ربع ثانية ليومين: هارد كبير على USB قديم
+const SURFACE_LIMIT: u64 = 1 << 30;
 const LONGEST_SCAN: u64 = 600;
 /// من لحظة ما المستخدم وافق
 const CONNECT_LIMIT: Duration = Duration::from_secs(20);
@@ -54,6 +57,20 @@ pub fn serve_scan(pipe: &str, indexes: &str, time: &str) -> Option<()> {
     out.sync_all().ok()
 }
 
+/// جهة المدير لفحص السطح: كل سطر فيه اللي تغيّر بالخريطة بس
+pub fn serve_surface(pipe: &str, index: &str) -> Option<()> {
+    let (pipe, indexes) = arguments(pipe, index)?;
+    let [index] = indexes[..] else { return None };
+    let mut out = answer_to(&pipe)?;
+    let mut from = 0;
+    let _ = disk::surface(index, |now| {
+        let (patch, next) = now.patch(from);
+        from = next;
+        serde_json::to_string(&patch).is_ok_and(|line| out.write_all(format!("{line}\n").as_bytes()).is_ok())
+    });
+    out.sync_all().ok()
+}
+
 /// جهة المدير
 pub fn serve(pipe: &str, indexes: &str) -> Option<()> {
     let (pipe, indexes) = arguments(pipe, indexes)?;
@@ -77,6 +94,19 @@ pub fn scan(owner: isize, indexes: &[u32], time: Duration, mut each: impl FnMut(
     for line in BufReader::new(pipe.take(SCAN_LIMIT)).lines() {
         let now: Vec<disk::Scanned> = serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         if !each(&now) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// `each` بتاخد الخريطة لحد هلق، وبترجّع إذا نكمّل
+pub fn surface(owner: isize, index: u32, mut each: impl FnMut(&Surface) -> bool) -> Result<(), String> {
+    let pipe = connect(owner, SURFACE, &[index], "")?;
+    let mut map = Surface::default();
+    for line in BufReader::new(pipe.take(SURFACE_LIMIT)).lines() {
+        map.apply(serde_json::from_str(&line.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?);
+        if !each(&map) {
             break;
         }
     }

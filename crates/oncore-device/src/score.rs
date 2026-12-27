@@ -2,6 +2,7 @@
 use crate::exam::*;
 use crate::hand::*;
 use crate::health::{Health, Warning};
+use crate::surface::Ended;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -38,6 +39,16 @@ pub enum Reason {
     ReadSlow { mbps: f64, normal: f64 },
     /// الصحة معروفة، والسطح ما انقرأ (المدير انرفض)
     NotScanned,
+    /// كل الهارد انقرأ
+    SurfaceClean(u64),
+    SurfacePartial(f64),
+    SurfaceErrors(u64),
+    /// بطّل يرد وهو عم ينقرأ
+    SurfaceSilent,
+    /// صحة الهارد بالمية
+    HealthPct(u8),
+    /// سطر من سجله، كم مشكلة، وكم نزّلت الصحة
+    HealthLoss { id: u8, count: u64, pct: f64 },
     /// ساعات تشغيل كثيرة لهارد بيلف
     Worked(u64),
     MemoryTested { tested: u64, total: u64, passes: u32 },
@@ -177,7 +188,14 @@ fn disk(d: &DiskRun) -> Score {
     let mut life = None;
     match &d.health {
         Health::Ready(h) => {
-            life = Some(h.life_left_pct.unwrap_or(100));
+            let percent = h.percent();
+            life = Some(percent.unwrap_or(100));
+            if let Some(p) = percent.filter(|p| Some(*p) != h.life_left_pct) {
+                limit(100, Reason::HealthPct(p));
+            }
+            for (id, count, pct) in h.losses() {
+                limit(100, Reason::HealthLoss { id, count, pct });
+            }
             match (h.life_left_pct, h.power_on_hours) {
                 (Some(p), _) => limit(100, Reason::LifeLeft(p)),
                 // الهارد اللي بيلف ما إله عمر بالكتابة، بس بيتعب مع السنين
@@ -208,8 +226,23 @@ fn disk(d: &DiskRun) -> Score {
         if s.slow > 0 {
             limit(100, Reason::ScanSlow(s.slow));
         }
-    } else if life.is_some() {
+    } else if life.is_some() && d.surface.is_none() {
         limit(100, Reason::NotScanned);
+    }
+    if let Some(s) = &d.surface {
+        if s.errors > 0 {
+            limit(30, Reason::SurfaceErrors(s.errors));
+            life = life.or(Some(100));
+        }
+        match s.ended {
+            Ended::Silent => {
+                limit(30, Reason::SurfaceSilent);
+                life = life.or(Some(100));
+            }
+            Ended::Complete if s.errors == 0 => limit(100, Reason::SurfaceClean(s.read)),
+            Ended::Complete => {}
+            _ => limit(100, Reason::SurfacePartial(s.pct())),
+        }
     }
     let normal = match d.kind {
         DiskKind::Nvme => Some(1500.0),
@@ -402,6 +435,7 @@ pub fn word(points: u8) -> Word {
 mod tests {
     use super::*;
     use crate::health::DiskHealth;
+    use crate::surface::Surface;
     use Class::*;
 
     fn points(m: Measured) -> Option<u8> {
@@ -457,6 +491,25 @@ mod tests {
         // المدير انرفض: الصحة معروفة بدونه، والسطح ما انقرأ
         assert!(score(&disk(Some(97), |d, _| d.scan = None)).reasons.contains(&Reason::NotScanned));
         assert!(!score(&disk(Some(97), |_, _| ())).reasons.contains(&Reason::NotScanned));
+    }
+
+    #[test]
+    fn a_full_surface_read_speaks_for_itself() {
+        let with = |s: Surface, health: Option<Health>| {
+            disk(Some(97), |d, _| {
+                (d.scan, d.surface) = (None, Some(s));
+                d.health = health.unwrap_or_default();
+            })
+        };
+        let of = |errors, ended| Surface { total: 1000, read: 500, errors, ended, ..Default::default() };
+        let clean = score(&with(of(0, Ended::Complete), None));
+        assert_eq!(clean.points, Some(97));
+        assert!(clean.reasons.contains(&Reason::SurfaceClean(500)) && !clean.reasons.contains(&Reason::NotScanned));
+        assert_eq!(points(with(of(1, Ended::Complete), None)), Some(30));
+        assert_eq!(points(with(of(0, Ended::Silent), Some(Health::Unsupported))), Some(30));
+        let part = score(&with(of(0, Ended::Stopped), None));
+        assert_eq!((part.points, part.reasons.contains(&Reason::SurfacePartial(50.0))), (Some(97), true));
+        assert_eq!(points(with(of(0, Ended::Complete), Some(Health::Unsupported))), None, "قراءة نضيفة مش صحة");
     }
 
     #[test]

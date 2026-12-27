@@ -110,7 +110,10 @@ fn tables(card: Card, s: &Snapshot) -> Vec<(String, Vec<Row>)> {
                         row(T.written, h.written_bytes.map(decimal)),
                         row(T.temp, h.temp_c.map(|t| ltr(format!("{t} °C")))),
                         row(T.media_errors, h.media_errors.map(|n| if n == 0 { T.missing.into() } else { count(n, &T.errors) })),
-                    ],
+                    ]
+                    .into_iter()
+                    .chain(crate::disk::extra_rows(h))
+                    .collect(),
                 ));
             }
             out.extend(volumes.iter().map(|v| {
@@ -359,6 +362,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             </div>
             {notes_view(true)}
             <Verdict card app/>
+            {crate::disk::page(card, app)}
             {move || {
                 let Card::Screen(_) = card else { return None };
                 let part = app.snap.with(|s| card.part(s));
@@ -382,6 +386,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
                     </div>
                 }).collect_view()}
             </div>
+            {matches!(card, Card::Disk(_)).then(|| view! { <crate::disk::DriveLog card app/> })}
             <Show when=move || asleep.get()>
                 <p class="note quiet"><Icon path=icons::INFO/>{T.asleep_why}</p>
             </Show>

@@ -412,9 +412,9 @@ pub fn disk_status(d: &Disk) -> (Tone, String) {
     match (&d.health, d.health_status.as_deref()) {
         (Health::Ready(DiskHealth { warnings, .. }), _) if !warnings.is_empty() => (Tone::Bad, T.disk_warns.into()),
         (_, Some("Warning" | "Unhealthy")) => (Tone::Bad, T.disk_bad_windows.into()),
-        (Health::Ready(h), _) => match h.life_left_pct {
-            Some(p) => (Tone::Good, fill(T.life_left, &[&format!("{p}%")])),
-            None => (Tone::Good, T.disk_ok.into()),
+        (Health::Ready(h), _) => match h.percent() {
+            Some(p) => (crate::disk::meaning(h).0, fill(T.health_pct, &[&format!("{p}%")])),
+            None => (Tone::Quiet, T.disk_ok.into()),
         },
         (Health::NeedsAdmin, _) => (Tone::Quiet, T.health_needs_admin.into()),
         (_, Some("Healthy")) => (Tone::Quiet, T.disk_ok_windows.into()),
