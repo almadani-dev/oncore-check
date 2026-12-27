@@ -39,7 +39,11 @@ pub(super) fn load(ctl: &Ctl, threads: usize, mut tick: impl FnMut(f64)) -> u64 
     errors.into_inner()
 }
 
-/// النسبة من السرعة الأساسية: فوق 100 يعني تيربو
+/// ‏PDH_FMT_NOCAP100: بدونها التيربو بينقص لـ 100
+const NOCAP: u32 = 0x8000;
+
+/// الشغل الفعلي من السرعة الأساسية: فوق 100 يعني تيربو. مش `% Processor Performance`:
+/// لما الجهاز يحبس المعالج بيوقّفه لحظات، فالسرعة بتضل عالية والشغل بينزل للتلت
 struct Performance(PDH_HQUERY, PDH_HCOUNTER);
 
 impl Performance {
@@ -47,7 +51,7 @@ impl Performance {
         let (mut q, mut c) = Default::default();
         unsafe {
             PdhOpenQueryW(PCWSTR::null(), 0, &mut q);
-            PdhAddEnglishCounterW(q, w!(r"\Processor Information(_Total)\% Processor Performance"), 0, &mut c);
+            PdhAddEnglishCounterW(q, w!(r"\Processor Information(_Total)\% Processor Utility"), 0, &mut c);
             PdhCollectQueryData(q);
         }
         Self(q, c)
@@ -56,7 +60,7 @@ impl Performance {
     fn read(&self) -> Option<f64> {
         let mut v = PDH_FMT_COUNTERVALUE::default();
         let ok = unsafe {
-            PdhCollectQueryData(self.0) == 0 && PdhGetFormattedCounterValue(self.1, PDH_FMT_DOUBLE, None, &mut v) == 0
+            PdhCollectQueryData(self.0) == 0 && PdhGetFormattedCounterValue(self.1, PDH_FMT(PDH_FMT_DOUBLE.0 | NOCAP), None, &mut v) == 0
         };
         // جهاز وهمي بيعطي صفر
         ok.then_some(unsafe { v.Anonymous.doubleValue } / 100.0).filter(|v| *v > 0.05)
