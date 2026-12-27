@@ -192,6 +192,13 @@ async fn follow_live(app: App) {
     }
 }
 
+/// شو الرقم الكبير: 0% جنب «الصحة 100%» بتنفهم إنها صحة الهارد
+#[component]
+pub fn Unit(card: Card, face: Memo<cards::Face>) -> impl IntoView {
+    let label = card.tracks().first().map_or("", |t| t.label);
+    move || face.with(|f| f.value.contains('%')).then(|| view! { <small class="soft">{label}</small> })
+}
+
 #[component]
 fn PartCard(card: Card, app: App) -> impl IntoView {
     let face = Memo::new(move |_| app.snap.with(|s| app.now.with(|l| card.face(s, l.as_ref()))));
@@ -206,7 +213,7 @@ fn PartCard(card: Card, app: App) -> impl IntoView {
     view! {
         <button class=format!("card part-card {}", card.color()) class:testing=move || testing.get() id=card.id() on:click=move |_| app.show(card)>
             <span class="title n"><Icon path=Signal::derive(move || face.get().icon)/>{move || face.get().title}</span>
-            <strong class="n">{move || face.get().value}</strong>
+            <strong class="n">{move || face.get().value}<Unit card face/></strong>
             {spark}
             <span class="lines n">
                 {move || face.get().lines.into_iter().map(|l| view! { <span>{l}</span> }).collect_view()}

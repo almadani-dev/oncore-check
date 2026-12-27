@@ -8,7 +8,7 @@ use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use oncore_device::bench::{Bench, SHAPES};
-use oncore_device::exam::{DiskKind, Job, Measured};
+use oncore_device::exam::{Job, Measured};
 use oncore_device::health::{DiskHealth, Health};
 use oncore_device::model::{Disk, Snapshot};
 use oncore_device::score::{word, Word};
@@ -75,16 +75,6 @@ pub fn Map(map: Surface) -> impl IntoView {
     }
 }
 
-/// تقدير قبل ما يبلّش، بسرعة نوعه الطبيعية
-fn guess(d: &Disk) -> Option<u64> {
-    let speed = match DiskKind::of(d) {
-        DiskKind::Nvme => 1800e6,
-        DiskKind::Sata => 450e6,
-        _ => 110e6,
-    };
-    Some((d.size? as f64 / speed) as u64)
-}
-
 /// بيسأل البرنامج عن شغلة طويلة وهي شغالة، كل نص ثانية
 fn follow<R: DeserializeOwned + Clone + Send + Sync + 'static>(here: Memo<bool>, cmd: &'static str) -> RwSignal<Option<R>> {
     let live = RwSignal::new(None::<R>);
@@ -121,7 +111,10 @@ pub fn SurfaceCard(card: Card, app: App) -> impl IntoView {
             _ => None,
         })
     });
-    let time = Memo::new(move |_| app.snap.with(|s| of(card, s).and_then(guess)));
+    let time = Memo::new(move |_| app.snap.with(|s| {
+        let run = card.part(s).and_then(|p| s.exam.result(&p)).and_then(|o| if let Measured::Disk(d) = &o.measured { Some(d) } else { None });
+        of(card, s)?.reading_secs(run)
+    }));
     let live = follow::<Surface>(here, "surface");
     let go = move |_| {
         let Some(index) = index.get_untracked() else { return };

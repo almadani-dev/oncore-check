@@ -5,7 +5,7 @@ use crate::icons::{self, Icon};
 use crate::results::SaveCard;
 use crate::plot::Chart;
 use crate::text::{count, fill, ltr, thousands, T};
-use crate::{call, call_for, App};
+use crate::{call, call_for, App, Unit};
 use leptos::prelude::*;
 use oncore_device::exam::PartId;
 use oncore_device::record::About;
@@ -358,7 +358,7 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
                 </button>
             </header>
             <div class="now">
-                <strong class="n">{move || face.get().value}</strong>
+                <strong class="n">{move || face.get().value}<Unit card face/></strong>
                 {move || face.get().status.map(|(tone, text)| view! { <Status tone text/> })}
                 {extra(card, app)}
             </div>

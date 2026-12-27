@@ -88,6 +88,7 @@ main>*+*,.part>*+*{margin-top:16px}
 .title{display:flex;gap:9px;align-items:center;font-weight:500}
 .title .i{color:var(--acc-ink)}
 .part-card strong{font-size:26px;line-height:1.45;margin-top:4px}
+.part-card strong small,.now strong small{margin-inline-start:9px;font:400 14px var(--sans)}
 .part-card .plot{height:44px;margin:4px 0 8px}
 .lines{margin-top:auto;font-size:14px;line-height:1.55;color:var(--soft)}
 .lines>span{display:block}

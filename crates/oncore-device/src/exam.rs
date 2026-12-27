@@ -173,6 +173,18 @@ impl Disk {
         self.health = health;
     }
 
+    /// كم ثانية بتاخد قراءته كله: من سرعته المقاسة، وبدونها من الطبيعي لنوعه
+    pub fn reading_secs(&self, run: Option<&DiskRun>) -> Option<u64> {
+        let measured = run.and_then(|r| r.surface.as_ref().and_then(Surface::mbps).or(r.read_mbps)).filter(|v| *v > 0.0);
+        let mbps = measured.unwrap_or(match DiskKind::of(self) {
+            DiskKind::Nvme => 1800.0,
+            DiskKind::Sata => 450.0,
+            _ if self.flash => 40.0,
+            _ => 110.0,
+        });
+        Some((self.size? as f64 / mbps / 1e6) as u64)
+    }
+
     pub fn part(&self) -> Option<PartId> {
         self.index.map(if self.external { PartId::Drive } else { PartId::Disk })
     }
@@ -506,6 +518,20 @@ mod tests {
         s.exam.record(Drive(1), Outcome { at: String::new(), measured: Measured::Disk(DiskRun::default()), score: Score { points: Some(20), ..Default::default() } });
         assert_eq!(s.exam.own(), [], "وما بتدخل بالمعدل");
         assert_eq!((Drive(1).disk(), Disk(0).disk(), Cpu.disk()), (Some(1), Some(0), None));
+    }
+
+    /// فلاشة 125.8 جيجا بتقرأ 19 ميجا بالثانية: كانت مكتوبة 19 دقيقة، وهي قريب ساعتين
+    #[test]
+    fn reading_time_follows_the_measured_speed() {
+        let d = Row { size: Some(125_800_000_000), bus_type: Some("USB".into()), external: true, flash: true, ..Default::default() };
+        let run = |read_mbps, surface| DiskRun { read_mbps, surface, ..Default::default() };
+        assert_eq!(d.reading_secs(Some(&run(Some(19.0), None))), Some(6621));
+        // آخر قراءة للسطح أصدق من عيّنة من أوله
+        let map = Surface { total: 9, read: 3_000_000_000, secs: 100.0, ..Default::default() };
+        assert_eq!(d.reading_secs(Some(&run(Some(19.0), Some(map)))), Some(4193));
+        assert_eq!(d.reading_secs(Some(&run(Some(0.0), None))), d.reading_secs(None));
+        assert_eq!(d.reading_secs(None), Some(3145));
+        assert_eq!(Row::default().reading_secs(None), None);
     }
 
     #[test]
