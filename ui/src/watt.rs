@@ -46,16 +46,21 @@ fn watts(v: f64) -> String {
 }
 
 fn energy(wh: f64) -> String {
-    ltr(match wh {
+    ltr(match unsigned(wh) {
         w if w < 100.0 => format!("{w:.1} Wh"),
         w if w < 1000.0 => format!("{w:.0} Wh"),
         w => format!("{:.2} kWh", w / 1000.0),
     })
 }
 
+/// مجموع قائمة فاضية بـ Rust هو -0، وما بدنا «-0.0» بالشاشة
+fn unsigned(v: f64) -> f64 {
+    v + 0.0
+}
+
 /// خانات أكثر لما المبلغ صغير، عشان ما يطلع صفر
 fn amount(v: f64) -> String {
-    match v {
+    match unsigned(v) {
         v if v >= 100.0 => format!("{v:.1}"),
         v if v >= 1.0 => format!("{v:.2}"),
         v if v >= 0.001 || v == 0.0 => format!("{v:.3}"),

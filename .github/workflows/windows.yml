@@ -62,7 +62,7 @@ jobs:
             kill $app; wait $app 2>/dev/null || true; SHOT_PORT=$((SHOT_PORT + 1))
             # التقرير والجدول التجريبيين بس. نتيجة الـ runner نفسه ما بتطلع من هون
             made=target/release/oncore-check-results
-            if [ -n "$args" ]; then cp $made/*.pdf out/demo.pdf && cp $made/*.xlsx out/demo.xlsx || ok=1; fi
+            if [ -n "$args" ]; then cp $made/*Victus*.pdf out/demo.pdf && cp $made/*Passport*.pdf out/demo-drive.pdf && cp $made/*.xlsx out/demo.xlsx || ok=1; fi
             rm -rf $made
           done
           if [ $ok = 1 ]; then

@@ -55,7 +55,7 @@ pub fn read() -> Res<Disks> {
                 // ‏u32::MAX: مش معروف
                 spindle_speed: r.spindle_speed.filter(|s| *s != u32::MAX).map(u64::from),
                 firmware_version: r.firmware_version.and_then(|s| clean(&s)),
-                health: index.filter(|_| !card.removable).map_or(Health::Unsupported, health),
+                health: index.map_or(Health::Unsupported, health),
                 index,
             }
         })
@@ -272,6 +272,10 @@ fn ata_sector(h: &Owned<HANDLE>, feature: u8) -> windows::core::Result<Vec<u8>> 
 /// بنجرّب بدون صلاحية أول. ويندوز بيطلب فتح للكتابة لأوامر SMART نفسها، وما بنبعت أي أمر كتابة
 pub fn health(index: u32) -> Health {
     let path = format!(r"\\.\PhysicalDrive{index}");
+    // فلاشة أو كرت: ما إلها سجل، وفي منها بيعلّق على أوامر ما بيعرفها
+    if described(index).is_some_and(|c| c.removable) {
+        return Health::Unsupported;
+    }
     let refused = |e: &windows::core::Error| e.code() == ERROR_ACCESS_DENIED.to_hresult();
     let mut denied = false;
     for access in [0, GENERIC_READ.0 | GENERIC_WRITE.0] {

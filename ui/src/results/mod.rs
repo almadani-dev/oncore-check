@@ -252,6 +252,10 @@ pub fn specs(r: &Record) -> Vec<(Card, String, String)> {
             let mut lines = f.lines;
             // العمر الباقي والسعة، ودقة الشاشة وترددها
             lines.extend(f.status.map(|(_, t)| t));
+            // بدون فحص ما في أسباب، والصحة معروفة لحالها
+            if c.part(s).is_some_and(|p| s.exam.result(&p).is_none()) {
+                lines.extend(crate::disk::summary(c, s));
+            }
             if matches!(c, Card::Screen(_)) || lines.is_empty() {
                 lines.push(f.value);
             }

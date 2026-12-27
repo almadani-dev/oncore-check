@@ -2,7 +2,7 @@
 use crate::cards::{decimal, gib, Card, Tone};
 use crate::exam::{clock, mbps};
 use crate::icons::Icon;
-use crate::text::{attribute, fill, ltr, thousands, T};
+use crate::text::{attribute, count, fill, ltr, thousands, T};
 use crate::{ask, call_with, App, Nothing};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -328,6 +328,14 @@ pub fn HealthNote(card: Card, app: App) -> impl IntoView {
             </div>
         </section>
     })
+}
+
+/// الصحة بكم كلمة، للورقة
+pub fn summary(card: Card, s: &Snapshot) -> Vec<String> {
+    let Some(Health::Ready(h)) = of(card, s).map(|d| &d.health) else { return vec![] };
+    let percent = h.percent().map(|p| fill(T.health_pct, &[&format!("{p}%")]));
+    let hours = h.power_on_hours.map(|n| format!("{}: {}", T.hours_on, count(n, &T.hours)));
+    percent.into_iter().chain(hours).chain(h.losses().into_iter().map(|l| loss(l).trim_end_matches('.').to_string())).collect()
 }
 
 pub fn loss((id, n, pct): (u8, u64, f64)) -> String {

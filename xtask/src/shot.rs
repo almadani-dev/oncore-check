@@ -207,6 +207,13 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
         p.eval(LEAVE)?;
         p.click(click)?;
         p.wait(page, &format!("!!document.querySelector('{shown}')"))?;
+        if *page == "drive" {
+            // تقرير لهارد لحاله
+            file(&mut p, "save-pdf")?;
+        }
+        if *page == "watt" {
+            p.wait("أول قياس", "document.querySelector('.hero strong').innerText !== '–'")?;
+        }
         if *page == "bench" {
             p.click("bench")?;
             p.wait("سؤال الكتابة", "!!document.querySelector('dialog[open] #bench-yes')")?;
