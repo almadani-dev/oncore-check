@@ -88,6 +88,7 @@ pub struct App {
     /// استهلاك النت، من أول ما ينفتح تبويبه
     pub usage: RwSignal<Option<Usage>>,
     pub usage_on: StoredValue<bool>,
+    pub usage_failed: RwSignal<bool>,
     /// «النتائج المحفوظة» مفتوحة
     pub results: RwSignal<bool>,
     /// رقم أو اسم كل جهاز
@@ -109,6 +110,7 @@ impl App {
             tab: RwSignal::new(Tab::Check),
             usage: RwSignal::new(None),
             usage_on: StoredValue::new(false),
+            usage_failed: RwSignal::new(false),
             results: RwSignal::new(false),
             notes: RwSignal::new(vec![]),
         }
@@ -323,6 +325,7 @@ fn Root() -> impl IntoView {
     let app = App::new();
     spawn_local(follow_snapshot(app));
     spawn_local(follow_live(app));
+    net::watch_plan(app);
     let back = move || if app.tab.get_untracked() != Tab::Check {} else if app.results.get_untracked() { app.results.set(false) } else { app.close() };
     window_event_listener(leptos::ev::keydown, move |e| {
         let asking = app.now.with_untracked(|l| l.as_ref().is_some_and(|l| l.closing));

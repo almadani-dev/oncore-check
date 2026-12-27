@@ -5,7 +5,7 @@ use crate::plot::{Chart, Unit};
 use crate::text::{count, fill, ltr, T};
 use crate::{ask, App as Shell, Nothing, Tab};
 use gloo_timers::future::TimeoutFuture;
-use leptos::ev::{KeyboardEvent, PointerEvent};
+use leptos::ev::{KeyboardEvent, MouseEvent, PointerEvent};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use oncore_device::model::{Live, NetLive};
@@ -40,8 +40,17 @@ async fn load(app: Shell) -> Result<(), String> {
     Ok(())
 }
 
+/// باقة محفوظة لهالجهاز: التنبيه لازم يبيّن بدون ما ينفتح التبويب. غير هيك ما منقرأ إشي
+pub fn watch_plan(app: Shell) {
+    spawn_local(async move {
+        if ask::<bool>("net_limited", Nothing {}).await == Ok(true) {
+            follow(app);
+        }
+    });
+}
+
 /// من أول ما ينفتح التبويب: كل دقيقة وهو مفتوح، وكل خمس دقايق إذا لأ
-fn follow(app: Shell, failed: RwSignal<bool>) {
+pub fn follow(app: Shell) {
     if app.usage_on.get_value() {
         return;
     }
@@ -52,7 +61,7 @@ fn follow(app: Shell, failed: RwSignal<bool>) {
             let open = app.tab.get_untracked() == Tab::Net && !document().hidden();
             if wait == 0 || (open && wait >= 60) || wait >= 300 {
                 let done = load(app).await;
-                failed.try_set(done.is_err());
+                app.usage_failed.set(done.is_err());
                 wait = 0;
             }
             TimeoutFuture::new(1000).await;
@@ -78,8 +87,8 @@ pub fn float(on: bool) {
 
 #[component]
 pub fn NetPage(app: Shell) -> impl IntoView {
-    let failed = RwSignal::new(false);
-    follow(app, failed);
+    let failed = app.usage_failed;
+    follow(app);
     let period = RwSignal::new(30usize);
     let floating = Memo::new(move |_| app.now.with(|l| l.as_ref().is_some_and(|l| l.floating)));
     let ready = Memo::new(move |_| app.usage.with(Option::is_some));
@@ -239,13 +248,13 @@ fn Programs(app: Shell, period: RwSignal<usize>) -> impl IntoView {
     struct Period {
         days: usize,
     }
-    let list = RwSignal::new(None::<(usize, Vec<App>)>);
+    let list = RwSignal::new(None::<(usize, Result<Vec<App>, String>)>);
     Effect::new(move |_| {
         // مع كل قراءة جديدة للاستهلاك، ومع كل مدة
         app.usage.track();
         let days = period.get();
         spawn_local(async move {
-            let found = ask::<Vec<App>>("net_apps", Period { days }).await.unwrap_or_default();
+            let found = ask::<Vec<App>>("net_apps", Period { days }).await;
             // المدة تغيّرت وإحنا بنستنّى
             if period.try_get_untracked() == Some(days) {
                 list.try_set(Some((days, found)));
@@ -257,8 +266,9 @@ fn Programs(app: Shell, period: RwSignal<usize>) -> impl IntoView {
             <h2>{T.net_programs}</h2>
             {move || match list.get().filter(|l| l.0 == period.get()) {
                 None => view! { <p class="soft" role="status">{T.net_wait}</p> }.into_any(),
-                Some((_, all)) if all.is_empty() => view! { <p class="soft">{T.net_nothing}</p> }.into_any(),
-                Some((_, all)) => {
+                Some((_, Err(_))) => view! { <p class="note bad" role="alert"><Icon path=icons::WARN/><span>{T.net_failed}</span></p> }.into_any(),
+                Some((_, Ok(all))) if all.is_empty() => view! { <p class="soft">{T.net_nothing}</p> }.into_any(),
+                Some((_, Ok(all))) => {
                     let (first, rest) = top(&all, SHOWN);
                     let most = first.first().map_or(1, |a| a.amount.total());
                     view! {
@@ -297,14 +307,15 @@ fn Package(app: Shell) -> impl IntoView {
     let cycle = Memo::new(move |_| app.usage.with(|u| u.as_ref()?.cycle()));
     let shown = Memo::new(move |_| app.usage.with(Option::is_some));
     let (gb, day, network) = (RwSignal::new(String::new()), RwSignal::new("1".to_string()), RwSignal::new(String::new()));
-    let wrong = RwSignal::new(false);
+    let wrong = RwSignal::new(None::<String>);
+    let bad = move || wrong.set(Some(T.net_wrong.into()));
     let edit = move |_| {
         app.usage.with_untracked(|u| if let Some(l) = u.as_ref().and_then(|u| u.limit.as_ref()) {
             gb.set(l.gb.to_string());
             day.set(l.day.to_string());
             network.set(l.network.clone().unwrap_or_default());
         });
-        wrong.set(false);
+        wrong.set(None);
         editing.set(true);
     };
     #[derive(Serialize)]
@@ -317,8 +328,8 @@ fn Package(app: Shell) -> impl IntoView {
                 let _ = load(app).await;
                 editing.try_set(false);
             }
-            Err(_) => {
-                wrong.try_set(true);
+            Err(e) => {
+                wrong.try_set(Some(fill(T.net_unsaved, &[&ltr(e)])));
             }
         }
     });
@@ -332,7 +343,7 @@ fn Package(app: Shell) -> impl IntoView {
         });
         match limit.filter(Limit::valid) {
             Some(l) => send(Some(l)),
-            None => wrong.set(true),
+            None => bad(),
         }
     };
     let names = move || app.usage.with(|u| u.iter().flat_map(|u| &u.networks).map(|n| n.name.clone()).collect::<Vec<_>>());
@@ -357,13 +368,14 @@ fn Package(app: Shell) -> impl IntoView {
                                 <div><dt>{T.net_renews}</dt><dd class="n">{count(c.days_left.into(), &T.days)}</dd></div>
                                 <div><dt>{T.net_per_day}</dt><dd class="n">{size(c.per_day())}</dd></div>
                             </dl>
+                            <p class="soft small">{T.net_only_here}</p>
                         }.into_any()
                     }
                     None if !editing.get() => view! { <p class="soft">{T.net_package_why}</p> }.into_any(),
                     None => view! {
                         <form class="form" novalidate on:submit=save>
-                            <label class="field"><span>{T.net_gb}</span><input type="text" inputmode="decimal" id="package-gb" autocomplete="off" prop:value=move || gb.get() on:input=move |e| { gb.set(event_target_value(&e)); wrong.set(false) }/></label>
-                            <label class="field"><span>{T.net_day_of}</span><input type="text" inputmode="numeric" autocomplete="off" prop:value=move || day.get() on:input=move |e| { day.set(event_target_value(&e)); wrong.set(false) }/></label>
+                            <label class="field"><span>{T.net_gb}</span><input type="text" inputmode="decimal" id="package-gb" autocomplete="off" prop:value=move || gb.get() on:input=move |e| { gb.set(event_target_value(&e)); wrong.set(None) }/></label>
+                            <label class="field"><span>{T.net_day_of}</span><input type="text" inputmode="numeric" autocomplete="off" prop:value=move || day.get() on:input=move |e| { day.set(event_target_value(&e)); wrong.set(None) }/></label>
                             <label class="field"><span>{T.net_which}</span>
                                 <select prop:value=move || network.get() on:change=move |e| network.set(event_target_value(&e))>
                                     <option value="">{T.net_every}</option>
@@ -373,7 +385,7 @@ fn Package(app: Shell) -> impl IntoView {
                             <button class="ghost" type="button" on:click=move |_| editing.set(false)>{T.stay}</button>
                             <Show when=move || cycle.get().is_some()><button class="ghost" type="button" on:click=move |_| send(None)>{T.net_remove}</button></Show>
                         </form>
-                        <Show when=move || wrong.get()><p class="note bad" role="alert"><Icon path=icons::WARN/><span>{T.net_wrong}</span></p></Show>
+                        {move || wrong.get().map(|w| view! { <p class="note bad" role="alert"><Icon path=icons::WARN/><span>{w}</span></p> })}
                     }.into_any(),
                 }}
             </section>
@@ -412,10 +424,15 @@ pub fn Float() -> impl IntoView {
     });
     let show = move |f: fn((f64, f64)) -> f64| move || speed.get().map_or_else(|| "…".to_string(), |s| Unit::Rate.show(f(s)));
     view! {
-        <div class="float" on:pointerdown=move |e: PointerEvent| if e.button() == 0 { run("net_drag") } on:dblclick=move |_| run("net_show") title=T.net_float_how>
+        <div class="float" on:mousedown=move |e: MouseEvent| match (e.button(), e.detail()) {
+            // السحب بيبلع الكبسة الثانية، فبنعرفها من عدّاد الكبسات
+            (0, 2) => run("net_show"),
+            (0, _) => run("net_drag"),
+            _ => {}
+        } title=T.net_float_how>
             <p class="c-cpu"><Icon path=icons::DOWN/><span class="n" aria-label=T.down>{show(|s| s.0)}</span></p>
             <p class="c-battery"><Icon path=icons::UP/><span class="n" aria-label=T.up>{show(|s| s.1)}</span></p>
-            <button aria-label=T.net_float_off on:pointerdown=move |e: PointerEvent| e.stop_propagation() on:click=move |_| float(false)>"×"</button>
+            <button aria-label=T.net_float_off on:mousedown=move |e: MouseEvent| e.stop_propagation() on:click=move |_| float(false)>"×"</button>
         </div>
     }
 }

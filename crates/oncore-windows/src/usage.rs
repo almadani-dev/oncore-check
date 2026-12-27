@@ -17,6 +17,32 @@ fn moment(unix: i64) -> DateTime {
 
 const ANY: NetworkUsageStates = NetworkUsageStates { Roaming: TriStates::DoNotCare, Shared: TriStates::DoNotCare };
 
+/// شبكة ويندوز ما رضي يعطي سجلها ما بتوقّف الباقي. بس إذا كلهم رفضوا فهاد عطل، مش «صفر استهلاك»
+#[derive(Default)]
+struct Tries {
+    worked: bool,
+    error: Option<String>,
+}
+
+impl Tries {
+    fn keep<T>(&mut self, r: windows::core::Result<T>) -> Option<T> {
+        match r {
+            Ok(v) => {
+                self.worked = true;
+                Some(v)
+            }
+            Err(e) => {
+                self.error = Some(text(e));
+                None
+            }
+        }
+    }
+
+    fn done(self) -> Res<()> {
+        self.error.filter(|_| !self.worked).map_or(Ok(()), Err)
+    }
+}
+
 fn profiles() -> Res<Vec<ConnectionProfile>> {
     com();
     Ok(NetworkInformation::GetConnectionProfiles().map_err(text)?.into_iter().collect())
@@ -24,10 +50,11 @@ fn profiles() -> Res<Vec<ConnectionProfile>> {
 
 /// `start` أول يوم من الـ 60، بتوقيت الجهاز. shortcut: كل يوم 24 ساعة، فيوم تغيير الساعة حدّه بيزيح ساعة
 pub fn networks(start: i64, now: i64) -> Res<Vec<Network>> {
-    let mut out = vec![];
+    let (mut out, mut tries) = (vec![], Tries::default());
     for p in profiles()? {
-        // شبكة ويندوز ما رضي يعطي سجلها ما بتوقّف الباقي
-        let Ok(list) = p.GetNetworkUsageAsync(moment(start), moment(now), DataUsageGranularity::PerDay, ANY).and_then(|a| a.join()) else { continue };
+        let Some(list) = tries.keep(p.GetNetworkUsageAsync(moment(start), moment(now), DataUsageGranularity::PerDay, ANY).and_then(|a| a.join())) else {
+            continue;
+        };
         let mut days: Vec<Amount> = list
             .into_iter()
             .map(|u| Amount { down: u.BytesReceived().unwrap_or(0), up: u.BytesSent().unwrap_or(0) })
@@ -48,19 +75,21 @@ pub fn networks(start: i64, now: i64) -> Res<Vec<Network>> {
             days,
         });
     }
+    tries.done()?;
     out.sort_by_key(|n| (!n.connected, std::cmp::Reverse(n.used(DAYS).total())));
     Ok(out)
 }
 
 pub fn apps(start: i64, now: i64) -> Res<Vec<App>> {
-    let mut by_id = HashMap::<String, Amount>::new();
+    let (mut by_id, mut tries) = (HashMap::<String, Amount>::new(), Tries::default());
     for p in profiles()? {
-        let Ok(list) = p.GetAttributedNetworkUsageAsync(moment(start), moment(now), ANY).and_then(|a| a.join()) else { continue };
+        let Some(list) = tries.keep(p.GetAttributedNetworkUsageAsync(moment(start), moment(now), ANY).and_then(|a| a.join())) else { continue };
         for u in list {
             let sum = by_id.entry(u.AttributionId().map(|i| i.to_string()).unwrap_or_default()).or_default();
             *sum = *sum + Amount { down: u.BytesReceived().unwrap_or(0), up: u.BytesSent().unwrap_or(0) };
         }
     }
+    tries.done()?;
     let drives = drives();
     Ok(merge(by_id.into_iter().map(|(id, a)| (name(&id, &drives), a))))
 }
@@ -134,3 +163,20 @@ impl NetSpeed {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn total_failure_is_not_zero_usage() {
+        let bad = || Err::<u8, _>(windows::core::Error::from(windows::Win32::Foundation::E_ACCESSDENIED));
+        let run = |all: Vec<windows::core::Result<u8>>| {
+            let mut t = Tries::default();
+            let kept = all.into_iter().filter_map(|r| t.keep(r)).count();
+            (kept, t.done().is_ok())
+        };
+        assert_eq!(run(vec![bad(), Ok(1), bad()]), (1, true));
+        assert_eq!(run(vec![bad(), bad()]), (0, false));
+        assert_eq!(run(vec![]), (0, true));
+    }
+}

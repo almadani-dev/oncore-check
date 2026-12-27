@@ -11,11 +11,11 @@ use chrono::{Datelike, Duration as Days, Local, NaiveTime, TimeZone};
 use oncore_device::usage::{merge, Amount, App, Kind, Limit, Network, Usage, DAYS};
 use oncore_files::{store, Res};
 use oncore_windows::usage;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-const FLOAT: &str = "float";
+pub const FLOAT: &str = "float";
 const SIZE: (f64, f64) = (176.0, 62.0);
 
 fn text(e: impl std::fmt::Display) -> String {
@@ -66,15 +66,30 @@ pub fn net_limit(app: AppHandle, s: Shared, limit: Option<Limit>) -> Res<()> {
         *lock(&s.demo_limit) = limit;
         return Ok(());
     }
-    // القديم بينشال من كل مكان، وإلا بيرجع يطلع بعد ما الفلاشة تصير للقراءة بس
-    for f in limit_files(&app, &s).iter().filter(|f| f.exists()) {
+    let all = limit_files(&app, &s);
+    let new = limit.map(|l| {
+        let path = store::Store::new(places(&app)).folder()?.join("net").join(format!("{}.json", machine_folder(&s)));
+        replace(&path, &l).map(|()| path)
+    });
+    let kept = new.transpose()?;
+    // نسخة قديمة بمكان ثاني بترجع تطلع إذا هالمكان انقفل. بعد ما الجديد انكتب، مش قبل
+    for f in all.iter().filter(|f| Some(*f) != kept.as_ref() && f.exists()) {
         std::fs::remove_file(f).map_err(text)?;
     }
-    let Some(limit) = limit else { return Ok(()) };
-    let folder = store::Store::new(places(&app)).folder()?.join("net");
-    std::fs::create_dir_all(&folder).map_err(text)?;
-    let json = serde_json::to_vec_pretty(&limit).map_err(text)?;
-    std::fs::write(folder.join(format!("{}.json", machine_folder(&s))), json).map_err(text)
+    Ok(())
+}
+
+/// ملف جنبه وبعدها تبديل: إذا الكتابة وقفت بالنص، القديم بيضل
+fn replace(path: &Path, limit: &Limit) -> Res<()> {
+    std::fs::create_dir_all(path.parent().ok_or("folder")?).map_err(text)?;
+    let half = path.with_extension("part");
+    std::fs::write(&half, serde_json::to_vec_pretty(limit).map_err(text)?).and_then(|()| std::fs::rename(&half, path)).map_err(text)
+}
+
+/// في باقة محفوظة لهالجهاز؟ بس وقتها بنقرأ الاستهلاك من أول ما يفتح البرنامج، عشان ننبّه
+#[tauri::command(async)]
+pub fn net_limited(app: AppHandle, s: Shared) -> bool {
+    !s.snapshot().demo && limit_files(&app, &s).iter().any(|f| f.exists())
 }
 
 /// بايت بالثانية: تنزيل ورفع
@@ -194,6 +209,22 @@ mod tests {
         let gap = since(1) - since(DAYS);
         // ساعة زيادة أو ناقصة إذا الساعة تغيّرت بالنص
         assert!((gap - 59 * 86400).abs() <= 3600, "{gap}");
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_old_plan() {
+        let root = std::env::temp_dir().join(format!("oncore-net-{}", std::process::id()));
+        let path = root.join("net").join("a.json");
+        let limit = |gb| Limit { gb, day: 1, network: None };
+        let read = || serde_json::from_slice::<Limit>(&std::fs::read(&path).unwrap()).unwrap();
+        replace(&path, &limit(100.0)).unwrap();
+        replace(&path, &limit(200.0)).unwrap();
+        assert_eq!(read(), limit(200.0));
+        // مجلد مكان الملف المؤقت: الكتابة بتفشل
+        std::fs::create_dir(path.with_extension("part")).unwrap();
+        assert!(replace(&path, &limit(300.0)).is_err());
+        assert_eq!(read(), limit(200.0));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

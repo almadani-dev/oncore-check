@@ -72,6 +72,11 @@ pub async fn open_screen_test(app: AppHandle, s: Shared<'_>, index: usize) -> Re
     w.set_position(PhysicalPosition::new(monitor.left, monitor.top)).map_err(text)?;
     w.set_size(PhysicalSize::new(mode.width, mode.height)).map_err(text)?;
     w.set_fullscreen(true).map_err(text)?;
+    // النافذة العايمة فوق كل إشي، وهون بتغطّي جزء من الشاشة
+    let float = app.get_webview_window(crate::net::FLOAT);
+    if let Some(f) = &float {
+        let _ = f.hide();
+    }
     w.show().and_then(|()| w.set_focus()).map_err(text)?;
     spawn_blocking(move || {
         while app.get_webview_window(SCREEN).is_some() {
@@ -81,6 +86,9 @@ pub async fn open_screen_test(app: AppHandle, s: Shared<'_>, index: usize) -> Re
                 close(&app);
             }
             sleep(Duration::from_millis(250));
+        }
+        if let Some(f) = &float {
+            let _ = f.show();
         }
         s.recorded.load(SeqCst) != before
     })

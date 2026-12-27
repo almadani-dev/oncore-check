@@ -168,6 +168,7 @@ fn main() {
             net::net_usage,
             net::net_apps,
             net::net_limit,
+            net::net_limited,
             net::net_speed,
             net::net_float,
             net::net_drag,
