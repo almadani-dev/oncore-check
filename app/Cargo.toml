@@ -10,6 +10,7 @@ tauri-build = "2.8.1"
 
 [dependencies]
 chrono = "0.4.46"
+kamwatt-core = { path = "../crates/kamwatt-core" }
 oncore-device = { path = "../crates/oncore-device" }
 oncore-files = { path = "../crates/oncore-files" }
 oncore-windows = { path = "../crates/oncore-windows" }

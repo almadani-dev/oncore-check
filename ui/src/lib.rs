@@ -8,6 +8,7 @@ mod part;
 mod plot;
 mod results;
 mod text;
+mod watt;
 
 use cards::{Card, Tone, Track};
 use gloo_timers::future::TimeoutFuture;
@@ -74,6 +75,8 @@ pub struct App {
     pub stopping: RwSignal<bool>,
     /// الفحص بالإيد مفتوح
     pub guide: RwSignal<Option<hand::Guide>>,
+    /// تبويب «كم واط» هو المفتوح
+    pub watt: RwSignal<bool>,
     /// «النتائج المحفوظة» مفتوحة
     pub results: RwSignal<bool>,
     /// رقم أو اسم كل جهاز
@@ -92,6 +95,7 @@ impl App {
             asked: RwSignal::new(false),
             stopping: RwSignal::new(false),
             guide: RwSignal::new(None),
+            watt: RwSignal::new(false),
             results: RwSignal::new(false),
             notes: RwSignal::new(vec![]),
         }
@@ -149,7 +153,7 @@ impl App {
     }
 }
 
-fn focus(id: &str) {
+pub fn focus(id: &str) {
     if let Some(e) = document().get_element_by_id(id).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
         let _ = e.focus();
     }
@@ -296,11 +300,11 @@ fn Root() -> impl IntoView {
     let app = App::new();
     spawn_local(follow_snapshot(app));
     spawn_local(follow_live(app));
-    let back = move || if app.results.get_untracked() { app.results.set(false) } else { app.close() };
+    let back = move || if app.watt.get_untracked() {} else if app.results.get_untracked() { app.results.set(false) } else { app.close() };
     window_event_listener(leptos::ev::keydown, move |e| {
         let asking = app.now.with_untracked(|l| l.as_ref().is_some_and(|l| l.closing));
         if e.key() == "Escape" && !asking {
-            match app.guide.get_untracked() {
+            match app.guide.get_untracked().filter(|_| !app.watt.get_untracked()) {
                 Some(g) if g.owns_escape() => {}
                 Some(_) => app.guide.set(None),
                 None => back(),
@@ -333,9 +337,16 @@ fn Root() -> impl IntoView {
             <img class="by on-dark" src="brand/oncore-dark.png" alt="OnCore+" width="480" height="188"/>
             <img class="by on-light" src="brand/oncore-light.png" alt="OnCore+" width="480" height="189"/>
         </header>
+        <nav class="tabs" aria-label=T.tabs>
+            {[(T.tab_check, false), (T.tab_watt, true)].map(|(name, watt)| view! {
+                <button id=if watt { "tab-watt" } else { "tab-check" } aria-current=move || (app.watt.get() == watt).then_some("page")
+                    on:click=move |_| { app.watt.set(watt); window().scroll_to_with_x_and_y(0.0, 0.0) }>{name}</button>
+            }).into_iter().collect_view()}
+        </nav>
         <Show when=move || demo.get()><p class="demo">{T.demo}</p></Show>
         <main>
             {move || match (guiding.get(), app.results.get(), app.open.get()) {
+                _ if app.watt.get() => view! { <watt::WattPage/> }.into_any(),
                 (true, ..) => view! { <hand::GuidePage app/> }.into_any(),
                 (_, true, _) => view! { <results::Pages app/> }.into_any(),
                 (.., Some(card)) => view! { <PartPage card app/> }.into_any(),

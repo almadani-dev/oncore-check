@@ -1,5 +1,5 @@
 //! بيقرأ كل قسم بخيط لحاله، وبيجمعهم بـ `Snapshot` اللي بتعرضه الواجهة.
-use crate::{elevated, exam::Control, results::Report};
+use crate::{elevated, exam::Control, results::Report, watt::Watt};
 use oncore_device::{
     bench::{self, Bench},
     exam::{same_drive, DiskKind, Outcome, PartId},
@@ -37,6 +37,8 @@ pub struct State {
     /// ملفات هالتشغيلة
     pub files: Mutex<Vec<(About, PathBuf)>>,
     pub report: Mutex<Option<Report>>,
+    /// «كم واط»، إذا المستخدم فتح تبويبه
+    pub watt: Mutex<Option<Arc<Watt>>>,
     /// من متى سألناه قبل التسكير
     closing: Mutex<Option<Instant>>,
 }

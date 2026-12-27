@@ -2739,6 +2739,7 @@ name = "oncore-check"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "kamwatt-core",
  "oncore-device",
  "oncore-files",
  "oncore-windows",

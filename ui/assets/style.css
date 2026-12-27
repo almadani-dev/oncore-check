@@ -59,6 +59,11 @@ button:focus-visible{outline:3px solid var(--acc-ink);outline-offset:2px}
 .brand b{display:block;font:900 21px/1.2 var(--display)}
 .brand span{display:block;font-size:13px;color:var(--soft);text-align:end}
 .by{width:92px;height:auto}
+.tabs{display:flex;gap:6px;padding:0 26px;background:var(--bar);border-bottom:1px solid var(--edge)}
+.tabs button{min-height:48px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:var(--soft);font-weight:500}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-current]{color:var(--ink);font-weight:700;border-color:var(--acc)}
+.tabs button:focus-visible{outline-offset:-3px}
 .demo{padding:7px 26px;text-align:center;font-weight:500;background:var(--up);color:var(--warn);border-bottom:1px solid var(--edge)}
 main{max-width:1320px;margin-inline:auto;padding:22px 26px 40px}
 main>*+*,.part>*+*{margin-top:16px}
@@ -254,6 +259,48 @@ progress:indeterminate{background:linear-gradient(90deg,transparent,var(--acc),t
 .questions{min-height:100vh;display:grid;place-items:center;padding:24px}
 .questions .card{width:min(100%,640px)}
 
+/* كم واط */
+.hero{display:grid;grid-template-columns:minmax(240px,330px) 1fr;gap:20px 40px;align-items:center}
+.hero.dim .dial svg{opacity:.55}
+.dial{position:relative;text-align:center}
+.dial svg{display:block;width:100%}
+.dial circle{fill:none;stroke-width:17;stroke-linecap:round}
+.dial .track{stroke:var(--up)}
+.dial .value{stroke:var(--acc);transition:stroke-dasharray .6s ease-out}
+.dial .off{opacity:0}
+.dial text{fill:var(--soft);font:13px var(--mono);text-anchor:middle}
+.dial-in{position:absolute;inset:0 0 34px;display:grid;place-content:center}
+.dial-in strong{font-size:64px;line-height:1.05}
+.dial-in span{color:var(--soft)}
+.stack{display:flex;gap:3px;height:14px;margin:12px 0 8px;border-radius:7px;overflow:hidden;background:var(--up)}
+.stack i{background:var(--c);min-width:4px;transition:flex-grow .6s ease-out}
+.split ul{list-style:none;padding:0}
+.split li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--edge)}
+.split li:first-child{border:0}
+.split li>span{flex:1}
+.split small{display:block;font-size:13px;min-height:1.5em}
+.split .i{color:var(--soft)}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none}
+.whole{--c:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+.tiles strong{display:block;font-size:29px;line-height:1.5}
+.columns{display:flex;align-items:flex-end;gap:2px;height:40px;margin-top:12px}
+.columns i{flex:1;border-radius:2px 2px 0 0;background:var(--c);opacity:.55}
+.columns i.now{background:var(--acc);opacity:1}
+.columns i.none{background:var(--edge);opacity:1}
+.watt .bar{margin:12px 0}
+.watt .bar b{min-width:56px;text-align:end}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:0 28px}
+.facts>div{border:0}
+.watt .chart .times{margin-top:12px}
+.watt .frame:focus-visible{outline:3px solid var(--acc-ink);outline-offset:3px;border-radius:6px}
+.watt .frame .plot{height:210px}
+.form{display:flex;flex-wrap:wrap;gap:16px 20px;align-items:start}
+.form button{margin-top:27px}
+.form .field{flex:1 1 200px}
+.field small{font-size:13px;color:var(--s,var(--soft))}
+.field input[aria-invalid=true]{border-color:var(--bad)}
+
 /* النتائج */
 .results{display:flex;flex-wrap:wrap;align-items:end;gap:14px 28px;margin-top:30px}
 .results .say{flex:1 1 300px;display:grid;gap:4px;align-self:center}
@@ -319,7 +366,9 @@ body:has(.report)::before,body:has(.report)::after{display:none}
 .report footer{break-before:avoid;display:flex;justify-content:space-between;gap:20px;border-top:1px solid #d5dee9;padding-top:8px;font-size:11px}
 
 @media(max-width:559px){
-  .top{padding:12px 16px}.by{width:74px}
+  .top{padding:12px 16px}.tabs{padding:0 8px}
+  .hero{grid-template-columns:1fr}
+  .by{width:74px}
   main{padding:18px 16px 32px}
   h1{font-size:23px}
   .part-card{min-height:0}

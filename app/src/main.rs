@@ -6,6 +6,7 @@ mod hand;
 mod reader;
 mod results;
 mod runtime;
+mod watt;
 
 use oncore_device::{
     bench::Bench,
@@ -113,6 +114,7 @@ fn main() {
         return runtime::explain_missing();
     }
     let state = Arc::new(state);
+    let last = state.clone();
     tauri::Builder::default()
         .manage(state.clone())
         .setup(move |app| {
@@ -155,8 +157,19 @@ fn main() {
             results::open_results,
             results::report,
             results::report_ready,
-            results::close_answer
+            results::close_answer,
+            watt::watt_open,
+            watt::watt_state,
+            watt::watt_series,
+            watt::watt_settings,
+            watt::watt_calibrate,
+            watt::watt_kilo
         ])
-        .run(tauri::generate_context!())
-        .expect("tauri");
+        .build(tauri::generate_context!())
+        .expect("tauri")
+        .run(move |_, event| {
+            if let tauri::RunEvent::Exit = event {
+                watt::close(&last);
+            }
+        });
 }

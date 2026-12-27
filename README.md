@@ -22,6 +22,7 @@
 | | |
 |---|---|
 | **كل القطع من أول ما يفتح** | بطاقة لكل قطعة: المعالج، الرام، الهارد، البطارية، كروت الشاشة، الشبكة، الشاشات، وويندوز |
+| **كم واط** | تبويب لحاله: قديش الجهاز بيسحب من الكهربا، وقديش بيكلّفك بالساعة واليوم والشهر، ووين بتروح. بيقيس والبرنامج مفتوح بس |
 | **مراقبة لايف** | رسم آخر دقيقة لكل قطعة، ومعه سحب الكهربا بالواط |
 | **صحة الهارد والبطارية** | نسبة صحة للهارد مع سبب كل نقص، وسجل SMART كامل، وسعة البطارية مقابل الأصلية |
 | **سطح الهارد** | بيقرأ كل الهارد وبيرسم خريطته: وين سريع، وين بطيء، ووين ما انقرأ |
@@ -45,7 +46,7 @@
 
 - ما بيبعت شي لأي مكان، وما بدّه حساب. فحص الواي فاي بيحكي مع الراوتر تبعك بس.
 - صوتك وصورتك والأزرار اللي بتكبسها ما بتنحفظ: بتروح أول ما تطلع من الصفحة. والبلوتوث بيعدّ الأجهزة القريبة، بدون أسماء.
-- النتائج بتضل عندك، بمجلد `oncore-check-results` جنب البرنامج (أو بالمستندات إذا المكان مقفول). فيها موديل الجهاز ورقمه التسلسلي، وبتمسحها وقت ما بدك.
+- النتائج بتضل عندك، بمجلد `oncore-check-results` جنب البرنامج (أو بالمستندات إذا المكان مقفول). قياس «كم واط» بنفس المجلد، وما بينكتب إلا إذا فتحت تبويبه. فيها موديل الجهاز ورقمه التسلسلي، وبتمسحها وقت ما بدك.
 - ما بيفتح ملفاتك، وفحص الهارد قراءة بس. الكتابة بحالتين: النتيجة اللي بتطلب تحفظها، وفحص السرعة إذا وافقت عليه: ملف مؤقت بينمسح لحاله.
 - الواجهة بتحط ملفات مؤقتة بمجلد ويندوز المؤقت، وبتتنضّف أول ما تفتح البرنامج مرة ثانية.
 - بيطلب موافقة المدير لإشي واحد: قراءة صحة الهارد أول ما يفتح، وفحصه وقت الفحص. إذا قلت لأ، الباقي بيشتغل عادي.
@@ -102,6 +103,7 @@ cargo test --release --workspace --exclude oncore-ui
 
 - A card for every part the moment it opens: CPU, memory, disks, battery, GPUs, network, screens and Windows
 - Live graphs of the last minute, with power draw in watts
+- Kam Watt, a tab of its own: what the computer draws from the wall, what it costs per hour, day and month, and where it goes. It measures only while the app is open
 - Disk health as a percentage with a reason for every loss, the full SMART table, and battery capacity against its design
 - A full surface read drawn as a map: fast, slow and unreadable areas
 - A disk speed test, read and write, large files and small blocks, under the same conditions as the well-known tools

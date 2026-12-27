@@ -40,7 +40,7 @@ fn master(x: i32, y: i32, w: i32, h: i32) -> Rgb {
     if dx.abs() < cell * 4 {
         let at = |n: i32| (dx + cell * 4) * n / (cell * 8);
         if (-cell * 2..0).contains(&dy) {
-            let bit = |n: i32| if 7 - at(8) & n != 0 { 255 } else { 0 };
+            let bit = |n: i32| if (7 - at(8)) & n != 0 { 255 } else { 0 };
             return [bit(2), bit(4), bit(1)];
         }
         if (0..cell * 2).contains(&dy) {
