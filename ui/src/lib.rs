@@ -107,9 +107,7 @@ impl App {
             self.stopping.set(false);
         }
         if self.snap.with_untracked(|old| *old != s) {
-            if let Some(m) = s.monitors.ready() {
-                self.notes.update(|n| n.retain(|(a, _)| a.plugged(m)));
-            }
+            self.snap.with_untracked(|old| self.notes.update(|n| n.retain(|(a, _)| a.still(old, &s))));
             self.snap.set(s);
         }
         true

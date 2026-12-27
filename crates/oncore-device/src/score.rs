@@ -199,7 +199,11 @@ fn disk(d: &DiskRun) -> Score {
     match &d.health {
         Health::Ready(h) => {
             // علبة USB ما بتقول شو جوّاها، والسجل بيقول
-            let spins = d.kind == DiskKind::Hdd || h.spins();
+            let spins = match d.kind {
+                DiskKind::Hdd => true,
+                DiskKind::Nvme | DiskKind::Sata => false,
+                DiskKind::Other => h.spins(),
+            };
             let percent = h.percent();
             life = Some(percent.unwrap_or(100));
             if let Some(p) = percent.filter(|p| Some(*p) != h.life_left_pct) {

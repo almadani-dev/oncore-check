@@ -1,8 +1,9 @@
 //! فحص سرعة الهارد: نفس فحوصات CrystalDiskMark الأساسية، ومتى ما بيصير نبلّش.
 use crate::{
-    exam::Progress,
+    exam::{DiskRun, Progress},
     health::{Health, Warning},
     model::Disk,
+    surface::Ended,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -65,12 +66,22 @@ pub enum Refusal {
     /// الهارد بيحذّر من حاله: الكتابة ممكن تكون آخر إشي بيعمله
     Failing,
     NoRoom,
+    /// صحته لسا ما انقرأت: ما منعرف إذا بيتحمّل
+    HealthUnread,
     /// ما إله حرف، أو مقفول
     NoVolume,
 }
 
-/// بيكتب ملف مؤقت، فالشروط هون مش بالواجهة: مكان ضعف حجمه، وهارد مش عم يموت
-pub fn allowed(d: &Disk, free: Option<u64>, size: u64) -> Result<(), Refusal> {
+/// بيكتب ملف مؤقت، فالشروط هون مش بالواجهة: مكان ضعف حجمه، وهارد منعرف إنه مش عم يموت.
+/// `before` آخر فحص إله: للفلاشة هو الدليل الوحيد
+pub fn allowed(d: &Disk, before: Option<&DiskRun>, free: Option<u64>, size: u64) -> Result<(), Refusal> {
+    let unread = |r: &DiskRun| r.scan.as_ref().is_some_and(|s| s.errors > 0) || r.surface.as_ref().is_some_and(|s| s.errors > 0 || s.ended == Ended::Silent);
+    if before.is_some_and(unread) {
+        return Err(Refusal::Failing);
+    }
+    if matches!(d.health, Health::NeedsAdmin | Health::Unread | Health::Failed(_)) {
+        return Err(Refusal::HealthUnread);
+    }
     if let Health::Ready(h) = &d.health {
         let dying = h.warnings.iter().any(|w| !matches!(w, Warning::Reallocated(_) | Warning::Temperature | Warning::Backup));
         if dying || h.percent().is_some_and(|p| p < 50) {
@@ -99,7 +110,7 @@ pub const FILL: u32 = 2;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::health::DiskHealth;
+    use crate::{exam::Scan, health::DiskHealth, surface::Surface};
 
     const GB: u64 = 1 << 30;
 
@@ -119,21 +130,36 @@ mod tests {
     #[test]
     fn a_dying_drive_is_never_written_to() {
         for w in [Warning::Predicted, Warning::ReadOnly, Warning::Reliability, Warning::Spare, Warning::Pending(1)] {
-            assert_eq!(allowed(&warned(w.clone()), Some(100 * GB), GB), Err(Refusal::Failing), "{w:?}");
+            assert_eq!(allowed(&warned(w.clone()), None, Some(100 * GB), GB), Err(Refusal::Failing), "{w:?}");
         }
-        assert_eq!(allowed(&warned(Warning::Reallocated(3)), Some(100 * GB), GB), Ok(()));
+        assert_eq!(allowed(&warned(Warning::Reallocated(3)), None, Some(100 * GB), GB), Ok(()));
         let worn = disk(Health::Ready(DiskHealth { life_left_pct: Some(12), ..Default::default() }));
-        assert_eq!(allowed(&worn, Some(100 * GB), GB), Err(Refusal::Failing));
-        let windows = Disk { health_status: Some("Unhealthy".into()), ..Default::default() };
-        assert_eq!(allowed(&windows, Some(100 * GB), GB), Err(Refusal::Failing));
+        assert_eq!(allowed(&worn, None, Some(100 * GB), GB), Err(Refusal::Failing));
+        let windows = Disk { health_status: Some("Unhealthy".into()), health: Health::Unsupported, ..Default::default() };
+        assert_eq!(allowed(&windows, None, Some(100 * GB), GB), Err(Refusal::Failing));
+    }
+
+    #[test]
+    fn unknown_health_is_not_good_health() {
+        for h in [Health::NeedsAdmin, Health::Unread, Health::Failed("x".into())] {
+            assert_eq!(allowed(&disk(h.clone()), None, Some(100 * GB), GB), Err(Refusal::HealthUnread), "{h:?}");
+        }
+        // فلاشة ما إلها سجل: آخر قراءة إلها هي الدليل
+        let stick = disk(Health::Unsupported);
+        let bad = DiskRun { scan: Some(Scan { errors: 1, ..Default::default() }), ..Default::default() };
+        let silent = DiskRun { surface: Some(Surface { ended: Ended::Silent, ..Default::default() }), ..Default::default() };
+        for r in [bad, silent] {
+            assert_eq!(allowed(&stick, Some(&r), Some(100 * GB), GB), Err(Refusal::Failing));
+        }
+        assert_eq!(allowed(&stick, Some(&DiskRun::default()), Some(100 * GB), GB), Ok(()));
     }
 
     #[test]
     fn room_for_twice_the_file() {
         let d = disk(Health::Unsupported);
-        assert_eq!(allowed(&d, Some(2 * GB), GB), Ok(()));
-        assert_eq!(allowed(&d, Some(2 * GB - 1), GB), Err(Refusal::NoRoom));
-        assert_eq!(allowed(&d, None, GB), Err(Refusal::NoVolume));
+        assert_eq!(allowed(&d, None, Some(2 * GB), GB), Ok(()));
+        assert_eq!(allowed(&d, None, Some(2 * GB - 1), GB), Err(Refusal::NoRoom));
+        assert_eq!(allowed(&d, None, None, GB), Err(Refusal::NoVolume));
     }
 
     #[test]

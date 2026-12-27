@@ -65,6 +65,8 @@ impl State {
         let mut snapshot = Snapshot::from(device);
         snapshot.demo = true;
         if let Section::Ready(d) = &mut snapshot.disks {
+            let good = DiskHealth { life_left_pct: Some(97), media_errors: Some(0), power_on_hours: Some(81), temp_c: Some(41), ..Default::default() };
+            d.disks.iter_mut().for_each(|d| d.set_health(Health::Ready(good.clone())));
             demo_drives(d);
         }
         snapshot.speed = Section::Ready(Speed {
@@ -216,7 +218,7 @@ impl State {
             let Section::Ready(d) = &mut s.disks else { return };
             for (index, health) in list {
                 if let Some(disk) = d.disks.iter_mut().find(|d| d.index == Some(index)) {
-                    disk.health = health;
+                    disk.set_health(health);
                 }
             }
         })

@@ -275,6 +275,7 @@ fn Notes(app: App) -> impl IntoView {
             Notice::NeedsAdmin => T.needs_admin,
             Notice::DiskGone => T.disk_gone,
             Notice::BenchRefused(Refusal::Failing) => T.bench_failing,
+            Notice::BenchRefused(Refusal::HealthUnread) => T.bench_unread,
             Notice::BenchRefused(Refusal::NoRoom) => T.bench_no_room,
             Notice::BenchRefused(Refusal::NoVolume) => T.bench_no_volume,
             Notice::BenchFailed => T.bench_failed,

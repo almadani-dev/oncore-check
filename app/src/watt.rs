@@ -11,6 +11,7 @@ use kamwatt_core::{
     sensors::{unix_now, Sampler},
     store::{Point, Store},
 };
+use oncore_device::model::Section;
 use oncore_files::{store::Store as Results, Res};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -44,9 +45,15 @@ fn text(e: impl std::fmt::Display) -> String {
 
 /// اسم ثابت للجهاز بين تشغيلة وتشغيلة (FNV-1a)، بدون رقمه التسلسلي
 fn machine_folder(s: &State) -> String {
+    // التبويب ممكن ينفتح قبل ما نعرف أي جهاز هاد، ووقتها كل الأجهزة بتصير بمجلد واحد
+    let start = Instant::now();
+    while s.snapshot().machine == Section::Reading && start.elapsed() < Duration::from_secs(12) {
+        sleep(Duration::from_millis(100));
+    }
     let snapshot = s.snapshot();
     let machine = snapshot.machine.ready();
-    let id = machine.map(|m| format!("{:?} {:?} {:?}", m.bios.serial, m.system.model, m.board.product)).unwrap_or_default();
+    let id = machine.map(|m| format!("{:?} {:?} {:?}", m.bios.serial, m.system.model, m.board.product));
+    let id = format!("{id:?} {:?}", std::env::var("COMPUTERNAME"));
     let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     format!("{hash:016x}")
 }

@@ -161,6 +161,18 @@ impl PartId {
 }
 
 impl Disk {
+    /// صحة جديدة، ومعها شو ويندوز بيعرف عن نوعه إذا الهارد ما قال
+    pub fn set_health(&mut self, mut health: Health) {
+        if let Health::Ready(h) = &mut health {
+            h.spinning = h.spinning.or(match DiskKind::of(self) {
+                DiskKind::Hdd => Some(true),
+                DiskKind::Nvme | DiskKind::Sata => Some(false),
+                DiskKind::Other => None,
+            });
+        }
+        self.health = health;
+    }
+
     pub fn part(&self) -> Option<PartId> {
         self.index.map(if self.external { PartId::Drive } else { PartId::Disk })
     }
@@ -494,6 +506,20 @@ mod tests {
         s.exam.record(Drive(1), Outcome { at: String::new(), measured: Measured::Disk(DiskRun::default()), score: Score { points: Some(20), ..Default::default() } });
         assert_eq!(s.exam.own(), [], "وما بتدخل بالمعدل");
         assert_eq!((Drive(1).disk(), Disk(0).disk(), Cpu.disk()), (Some(1), Some(0), None));
+    }
+
+    #[test]
+    fn windows_knows_the_kind_when_the_drive_does_not_say() {
+        use crate::health::{Attribute, DiskHealth};
+        let line = |id| Attribute { id, value: 100, ..Default::default() };
+        let health = DiskHealth { attributes: vec![line(3), line(10)], ..Default::default() };
+        let percent = |media: &str| {
+            let mut d = Row { bus_type: Some("SATA".into()), media_type: Some(media.into()), ..Default::default() };
+            d.set_health(Health::Ready(health.clone()));
+            let Health::Ready(h) = d.health else { panic!() };
+            h.percent()
+        };
+        assert_eq!((percent("SSD"), percent("HDD")), (None, Some(100)));
     }
 
     #[test]

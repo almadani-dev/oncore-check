@@ -113,7 +113,12 @@ pub fn ScreenTest() -> impl IntoView {
         let s = call_for::<Snapshot>("snapshot").await.unwrap_or_default();
         if let Some(m) = index_of_page().and_then(|i| s.monitors.ready()?.get(i)) {
             part.set(Some(m.part()));
-            size.set(m.current.map(|c| (c.width, c.height)));
+            // بالعرض الشاشة اللي بالملف مش هاي اللي قدامنا
+            let here = || {
+                let real = |v: Result<wasm_bindgen::JsValue, _>| Some((v.ok()?.as_f64()? * window().device_pixel_ratio()).round() as u32);
+                Some((real(window().inner_width())?, real(window().inner_height())?))
+            };
+            size.set(if s.demo { here() } else { m.current.map(|c| (c.width, c.height)) });
         }
     });
     // الأزرار بتختفي لحالها، عشان ما تغطّي إشي من الشاشة

@@ -1,6 +1,6 @@
 //! النتيجة المحفوظة: نفس اللي على الشاشة، ومعه متى ولمين. وكيف بنقارن اثنتين.
 use crate::{
-    exam::{Exam, PartId},
+    exam::{same_drive, Exam, PartId},
     facts::clean,
     model::{Disks, Monitor, Section, Snapshot},
     score,
@@ -33,6 +33,16 @@ impl About {
         match self {
             About::Machine | About::Drive(_) => true,
             About::Monitor(model) => monitors.iter().any(|m| matches!(m.part(), PartId::Monitor(n) if n == *model)),
+        }
+    }
+
+    /// نفس الجهاز بين قراءتين؟ إذا لأ، اسمه عند المستخدم ما بيعود على اللي بعده
+    pub fn still(&self, old: &Snapshot, now: &Snapshot) -> bool {
+        let monitors = now.monitors.ready().is_none_or(|m| self.plugged(m));
+        let About::Drive(i) = self else { return monitors };
+        match (old.disks.ready(), now.disks.ready()) {
+            (Some(old), Some(now)) => same_drive(&PartId::Drive(*i), &old.disks, &now.disks),
+            _ => true,
         }
     }
 }
@@ -107,6 +117,9 @@ impl Record {
             }
         };
         (snapshot.exam.running, snapshot.exam.notice) = (None, None);
+        if let Section::Ready(d) = &mut snapshot.disks {
+            d.disks.iter_mut().for_each(|d| d.key.clear());
+        }
         Some(Self { version: version.into(), saved, note: note.trim().into(), about, snapshot })
     }
 
@@ -214,6 +227,19 @@ mod tests {
         assert!(drive.snapshot.machine.ready().is_none());
         assert!(!serde_json::to_string(&drive).unwrap().contains("SERIAL-9"), "الرقم التسلسلي للمقارنة بس");
         assert!(Record::of(&s, About::Drive(4), "", String::new(), "").is_none());
+    }
+
+    #[test]
+    fn a_name_stays_with_its_own_stick() {
+        let with = |key: &str| {
+            let mut s = tested();
+            let Ready(d) = &mut s.disks else { panic!() };
+            d.disks.push(crate::model::Disk { index: Some(3), external: true, key: key.into(), ..Default::default() });
+            s
+        };
+        let (a, b, none) = (with("a"), with("b"), tested());
+        assert!(About::Drive(3).still(&a, &a) && !About::Drive(3).still(&a, &b) && !About::Drive(3).still(&a, &none));
+        assert!(About::Machine.still(&a, &b) && About::Monitor("DEL A0B1".into()).still(&a, &b));
     }
 
     #[test]

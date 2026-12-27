@@ -30,6 +30,8 @@ pub struct DiskHealth {
     pub spare_pct: Option<u8>,
     pub spare_limit_pct: Option<u8>,
     pub warnings: Vec<Warning>,
+    /// بيلف ولا SSD، من الهارد نفسه أو من ويندوز. فاضي: مش معروف
+    pub spinning: Option<bool>,
     /// سجل SMART زي ما هو. ‏NVMe ما إله
     pub attributes: Vec<Attribute>,
 }
@@ -57,9 +59,9 @@ impl DiskHealth {
         WEIGHTS.iter().filter_map(one).collect()
     }
 
-    /// في سطور ما بتطلع إلا بهارد بيلف: وقت الإقلاع، والوصول للمكان
+    /// إذا ما حدا قال: سطور بتطلع غالباً بهارد بيلف. مش أول دليل، لأن في SSD بتكتبها كمان
     pub fn spins(&self) -> bool {
-        self.attributes.iter().any(|a| matches!(a.id, 3 | 7 | 8 | 10))
+        self.spinning.unwrap_or_else(|| self.attributes.iter().any(|a| matches!(a.id, 3 | 7 | 8 | 10)))
     }
 
     /// صحة الهارد بالمية. فاضي: ‏SSD ما بيقول عمره، فما بنقول عنه 100
@@ -76,8 +78,10 @@ impl DiskHealth {
         Some(life.min(left).min(if alarm { 30 } else { 100 }))
     }
 
-    /// عمر SSD على SATA. `page` صفحة 7 من Device Statistics (معيار ATA)، وإذا الهارد ما بيعطيها: سطر الشركة
-    pub fn with_life(mut self, model: &str, page: &[u8]) -> Self {
+    /// عمر SSD على SATA. `card` جواب IDENTIFY، و`page` صفحة 7 من Device Statistics (الاثنين معيار ATA).
+    /// إذا الهارد ما بيعطي الصفحة: سطر الشركة
+    pub fn with_life(mut self, model: &str, card: &[u8], page: &[u8]) -> Self {
+        self.spinning = rotates(card).or(self.spinning);
         // ‏SSD بس: نفس الأرقام بهارد بيلف إلها معنى ثاني
         if !self.spins() {
             self.life_left_pct = standard_life(page).or_else(|| self.brand_life(model)).or(self.life_left_pct);
@@ -96,6 +100,16 @@ impl DiskHealth {
             _ => return None,
         };
         self.attributes.iter().find(|a| a.id == id).map(|a| a.value).filter(|v| *v <= 100)
+    }
+}
+
+/// كلمة 217: ‏1 يعني ما بيلف، ومن 0401h وفوق كم لفّة بالدقيقة
+fn rotates(card: &[u8]) -> Option<bool> {
+    let c = card.get(..512)?;
+    match u16::from_le_bytes([c[434], c[435]]) {
+        1 => Some(false),
+        0x0401..=0xFFFE => Some(true),
+        _ => None,
     }
 }
 
@@ -135,6 +149,7 @@ pub fn from_nvme(log: &[u8]) -> Option<DiskHealth> {
         unsafe_shutdowns: count(144),
         spare_pct: Some(b[3]),
         spare_limit_pct: Some(b[4]),
+        spinning: Some(false),
         attributes: vec![],
         warnings: [Spare, Temperature, Reliability, ReadOnly, Backup]
             .into_iter()
@@ -219,6 +234,7 @@ mod tests {
                 unsafe_shutdowns: Some(0),
                 spare_pct: Some(100),
                 spare_limit_pct: Some(0),
+                spinning: Some(false),
                 ..Default::default()
             }
         );
@@ -311,7 +327,7 @@ mod tests {
     fn solid_state_life_is_read_only_where_its_meaning_is_known() {
         let life = |model: &str, id, value| {
             let (d, t) = ata(&[(9, false, 100, 5, 0), (id, false, value, 0, 0)]);
-            from_ata(&d, &t).unwrap().with_life(model, &[]).life_left_pct
+            from_ata(&d, &t).unwrap().with_life(model, &[], &[]).life_left_pct
         };
         for (model, id) in [
             ("Samsung SSD 860 EVO 500GB", 177),
@@ -327,7 +343,7 @@ mod tests {
         assert_eq!(life("Samsung SSD 860 EVO 500GB", 177, 200), None);
         // هارد بيلف: 231 حرارة
         let (d, t) = ata(&[(3, false, 100, 5, 0), (231, false, 60, 0, 0)]);
-        assert_eq!(from_ata(&d, &t).unwrap().with_life("KINGSTON", &[]).life_left_pct, None);
+        assert_eq!(from_ata(&d, &t).unwrap().with_life("KINGSTON", &[], &[]).life_left_pct, None);
     }
 
     /// ‏Device Statistics، صفحة 7: معيار ATA لكل الشركات
@@ -336,14 +352,28 @@ mod tests {
         let mut page = [0u8; 512];
         (page[0], page[2], page[8], page[15]) = (1, 7, 12, 0b1100_0000);
         let ssd = || drive(&[(9, 100)]);
-        assert_eq!(ssd().with_life("WDC WDS500G2B0A", &page).life_left_pct, Some(88));
+        assert_eq!(ssd().with_life("WDC WDS500G2B0A", &[], &page).life_left_pct, Some(88));
         page[8] = 130;
-        assert_eq!(ssd().with_life("", &page).life_left_pct, Some(0));
+        assert_eq!(ssd().with_life("", &[], &page).life_left_pct, Some(0));
         for (at, value) in [(15, 0b1000_0000), (15, 0), (2, 1)] {
             let mut p = page;
             p[at] = value;
-            assert_eq!(ssd().with_life("", &p).life_left_pct, None, "{at}");
+            assert_eq!(ssd().with_life("", &[], &p).life_left_pct, None, "{at}");
         }
+    }
+
+    #[test]
+    fn a_solid_state_drive_with_spinning_lines_is_still_solid_state() {
+        let odd = || drive(&[(3, 0), (10, 0), (9, 100)]);
+        assert_eq!(odd().percent(), Some(100), "بدون أي دليل ثاني منحسبه بيلف");
+        let mut card = [0u8; 512];
+        card[434] = 1;
+        assert_eq!(odd().with_life("NEW BRAND SSD", &card, &[]).percent(), None);
+        assert_eq!(DiskHealth { spinning: Some(false), ..odd() }.percent(), None);
+        (card[434], card[435]) = (0x20, 0x1C); // 7200
+        assert_eq!(odd().with_life("X", &card, &[]).spinning, Some(true));
+        (card[434], card[435]) = (0, 0);
+        assert_eq!(odd().with_life("X", &card, &[]).spinning, None);
     }
 
     #[test]

@@ -130,8 +130,8 @@ pub struct Disk {
     /// فلاشة أو كرت ذاكرة: ما إلها سجل صحة
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash: bool,
-    /// اسم القطعة نفسها عند ويندوز، عشان نعرف إذا تبدّلت. فيه رقمها التسلسلي، فما بيطلع من البرنامج
-    #[serde(skip)]
+    /// بصمة القطعة لهالتشغيلة بس، عشان نعرف إذا تبدّلت. ما بتنحفظ
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub key: String,
 }
 
@@ -460,6 +460,7 @@ impl Device {
     /// نسخة للحفظ بملف: بدون أي رقم تسلسلي
     pub fn for_capture(mut self) -> Self {
         self.bios.has_serial |= self.bios.serial.take().is_some();
+        self.disks.iter_mut().for_each(|d| d.key.clear());
         self
     }
 }

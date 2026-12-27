@@ -164,7 +164,8 @@ pub fn start_bench(state: &Arc<State>, owner: isize, index: u32, volume: String,
     let refusal = s.disks.ready().and_then(|all| {
         let disk = all.disks.iter().find(|d| d.index == Some(index))?;
         let free = all.volumes.iter().find(|v| v.disk == Some(index) && v.device_id.as_deref() == Some(&volume)).and_then(|v| v.free_space);
-        Some(allowed(disk, free, size).err())
+        let before = disk.part().and_then(|p| s.exam.result(&p)).and_then(|o| if let Measured::Disk(d) = &o.measured { Some(d) } else { None });
+        Some(allowed(disk, before, free, size).err())
     });
     match refusal {
         Some(None) => {}
@@ -417,12 +418,8 @@ impl Run<'_> {
             }
             PartId::Disk(i) | PartId::Drive(i) => {
                 let disk = s.disks.ready()?.disks.iter().find(|x| x.index == Some(*i))?;
-                let good = DiskHealth { life_left_pct: Some(97), media_errors: Some(0), ..Default::default() };
-                let (health, read_bytes, mbps) = match &disk.health {
-                    h if disk.external => (h.clone(), 5 << 30, 108.0),
-                    _ => (Health::Ready(good), 148 << 30, 3120.0),
-                };
-                Measured::Disk(DiskRun::of(disk, health, None, Some(Scan { read_bytes, mbps: Some(mbps), ..Default::default() })))
+                let (read_bytes, mbps) = if disk.external { (5 << 30, 108.0) } else { (148 << 30, 3120.0) };
+                Measured::Disk(DiskRun::of(disk, disk.health.clone(), None, Some(Scan { read_bytes, mbps: Some(mbps), ..Default::default() })))
             }
             PartId::Gpu(name) => {
                 let gflops = if name.contains("NVIDIA") { 2900.0 } else { 1650.0 };

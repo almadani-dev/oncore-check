@@ -6,7 +6,10 @@ use oncore_device::{
     model::*,
 };
 use serde::Deserialize;
+use std::collections::hash_map::RandomState;
 use std::ffi::c_void;
+use std::hash::{BuildHasher, Hash};
+use std::sync::OnceLock;
 use windows::core::{Owned, HSTRING};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, GENERIC_READ, GENERIC_WRITE, HANDLE};
 use windows::Win32::Storage::IscsiDisc::*;
@@ -42,7 +45,7 @@ pub fn read() -> Res<Disks> {
             Disk {
                 external,
                 flash: external && (card.removable || r.bus_type == Some(12)),
-                key: format!("{:?} {:?} {:?}", r.unique_id, r.serial_number, r.size),
+                key: mark(&(r.unique_id, r.serial_number, r.size)),
                 friendly_name: r.friendly_name.and_then(|s| clean(&s)),
                 media_type: named(r.media_type, &[(3, "HDD"), (4, "SSD"), (5, "SCM")]),
                 bus_type: named(
@@ -55,13 +58,22 @@ pub fn read() -> Res<Disks> {
                 // ‏u32::MAX: مش معروف
                 spindle_speed: r.spindle_speed.filter(|s| *s != u32::MAX).map(u64::from),
                 firmware_version: r.firmware_version.and_then(|s| clean(&s)),
-                health: index.map_or(Health::Unsupported, health),
                 index,
+                ..Default::default()
             }
         })
         .collect();
+    for d in &mut disks {
+        d.set_health(d.index.map_or(Health::Unsupported, health));
+    }
     disks.sort_by_key(|d| (d.external, d.index));
     Ok(Disks { volumes: volumes(&disks)?, disks })
+}
+
+/// بصمة بملح عشوائي لكل تشغيلة: منها ما بينعرف الرقم التسلسلي، وما بتنفع برّا هالتشغيلة
+fn mark(what: &impl Hash) -> String {
+    static SALT: OnceLock<RandomState> = OnceLock::new();
+    format!("{:016x}", SALT.get_or_init(RandomState::new).hash_one(what))
 }
 
 fn named(code: Option<u32>, names: &[(u32, &str)]) -> Option<String> {
@@ -189,6 +201,8 @@ const fn smart(feature: u8) -> Task {
 
 /// ‏READ LOG EXT: ‏Device Statistics، صفحة العمر
 const WEAR: Task = Task { feature: 0, lba: [4, 7, 0], command: 0x2F, wide: true };
+/// منه بس «بيلف ولا لأ». فيه كمان رقمه التسلسلي، وما بيطلع من هون
+const IDENTIFY: Task = Task { feature: 0, lba: [0; 3], command: 0xEC, wide: false };
 const SECONDS: u32 = 5;
 
 fn direct(h: &Owned<HANDLE>, t: Task) -> windows::core::Result<Vec<u8>> {
@@ -305,7 +319,7 @@ pub fn health(index: u32) -> Health {
             let values = sector(&h, READ_ATTRIBUTES as u8).unwrap_or_default();
             let limits = sector(&h, READ_THRESHOLDS as u8).unwrap_or_default();
             if let Some(d) = from_ata(&values, &limits) {
-                return Health::Ready(d.with_life(&card.model, &log(&h, WEAR).unwrap_or_default()));
+                return Health::Ready(d.with_life(&card.model, &log(&h, IDENTIFY).unwrap_or_default(), &log(&h, WEAR).unwrap_or_default()));
             }
             denied = false;
         }
