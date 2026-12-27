@@ -28,6 +28,10 @@ pub const CAMERA: &str = r#"<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 
 pub const BLUETOOTH: &str = r#"<path d="m7 7 10 10-5 5V2l5 5L7 17"/>"#;
 pub const USB: &str = r#"<circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/><path d="M4.7 19.3 19 5M21 3l-3 1 2 2ZM9.26 7.68 5 12l2 5M10 14l5 2 3.5-3.5M18 12l1-1 1 1-1 1Z"/>"#;
 pub const PLAY: &str = r#"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>"#;
+pub const DOWN: &str = r#"<path d="M12 5v14M19 12l-7 7-7-7"/>"#;
+pub const UP: &str = r#"<path d="M12 19V5M5 12l7-7 7 7"/>"#;
+pub const FLOAT: &str = r#"<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>"#;
+pub const MOBILE: &str = r#"<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>"#;
 /// لليمين: الرجوع بالعربي
 pub const BACK: &str = r#"<path d="M5 12h14M12 5l7 7-7 7"/>"#;
 

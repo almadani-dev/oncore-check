@@ -302,6 +302,46 @@ progress:indeterminate{background:linear-gradient(90deg,transparent,var(--acc),t
 .field small{font-size:13px;color:var(--s,var(--soft))}
 .field input[aria-invalid=true]{border-color:var(--bad)}
 
+/* النت */
+.net .charts .chart{height:100%}
+.net h2 .dot{display:inline-block;margin-inline-end:8px}
+.frame.days{padding-top:6px}
+.day-bars{display:flex;align-items:flex-end;gap:2px;height:200px;border-bottom:1px solid var(--edge);background:linear-gradient(var(--edge),var(--edge)) 0 0/100% 1px no-repeat,linear-gradient(var(--edge),var(--edge)) 0 50%/100% 1px no-repeat}
+.day-bars>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px}
+.day-bars>div.on{background:var(--up)}
+.day-bars i{width:100%;max-width:24px;background:var(--c)}
+.day-bars i:first-child{border-radius:4px 4px 0 0}
+.net .frame:focus-visible{outline:3px solid var(--acc-ink);outline-offset:3px;border-radius:6px}
+.key{width:12px;height:12px;border-radius:3px;background:var(--c)}
+.net .log{margin-top:10px}
+.usage ol{list-style:none;padding:0;display:grid;gap:13px;margin-top:10px}
+.usage li .head{gap:12px}
+.usage li .head span{display:flex;gap:8px;align-items:center;min-width:0}
+.usage li .i{width:19px;height:19px;color:var(--soft)}
+.usage li .head b{white-space:nowrap}
+.share{display:block;height:6px;margin:5px 0 3px;border-radius:0 4px 4px 0;background:var(--c);min-width:2px}
+[dir=rtl] .share{border-radius:4px 0 0 4px}
+.usage small{font-size:13px}
+.usage ol+p{margin-top:14px}
+progress.warn::-webkit-progress-value{background:var(--warn)}
+progress.bad::-webkit-progress-value{background:var(--bad)}
+.field select{font:inherit;color:inherit;min-height:44px;width:100%;padding:0 12px;border-radius:12px;border:1px solid var(--edge);background:var(--up)}
+.field select:focus-visible{outline:3px solid var(--acc-ink);outline-offset:2px}
+.field option{background:var(--surface);color:var(--ink)}
+.tabs button span{display:inline-block;margin-inline-start:7px;color:var(--s);vertical-align:-4px}
+.tabs .i{width:18px;height:18px}
+/* النافذة العايمة: ملء نافذتها، والسحب من أي مكان */
+html:has(.float){scrollbar-gutter:auto;overflow:hidden;background:var(--surface)}
+body:has(.float){min-height:0}
+body:has(.float)::before,body:has(.float)::after{display:none}
+.float{position:fixed;inset:0;display:grid;align-content:center;gap:1px;padding:0 14px;border:1px solid var(--edge);cursor:move;user-select:none}
+.float p{display:flex;gap:9px;align-items:center;font-size:16px;font-weight:700;line-height:1.45}
+.float .i{width:17px;height:17px;color:var(--c);stroke-width:2.6}
+.float button{position:absolute;inset-block:0;inset-inline-end:0;width:38px;border:0;background:var(--surface);color:var(--soft);font-size:22px;opacity:0}
+.float:hover button,.float button:focus-visible{opacity:1}
+.float button:hover{color:var(--ink);background:var(--up)}
+.float button:focus-visible{outline-offset:-3px}
+
 /* النتائج */
 .results{display:flex;flex-wrap:wrap;align-items:end;gap:14px 28px;margin-top:30px}
 .results .say{flex:1 1 300px;display:grid;gap:4px;align-self:center}

@@ -7,8 +7,9 @@ use oncore_device::{
     model::*,
     record::About,
     surface::Surface,
+    usage::Limit,
 };
-use oncore_windows::{disks, live::LiveReader, screens, specs, speed, Res};
+use oncore_windows::{disks, live::LiveReader, screens, specs, speed, usage::NetSpeed, Res};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
@@ -39,6 +40,12 @@ pub struct State {
     pub report: Mutex<Option<Report>>,
     /// «كم واط»، إذا المستخدم فتح تبويبه
     pub watt: Mutex<Option<Arc<Watt>>>,
+    pub floating: AtomicBool,
+    /// سرعة النت للنافذة العايمة
+    pub speed: Mutex<NetSpeed>,
+    pub float_at: Mutex<Option<tauri::PhysicalPosition<i32>>>,
+    /// بالعرض ما بينحفظ إشي بملف
+    pub demo_limit: Mutex<Option<Limit>>,
     /// من متى سألناه قبل التسكير
     closing: Mutex<Option<Instant>>,
 }
@@ -113,6 +120,7 @@ impl State {
             bench.or_else(|| lock(&self.surface).as_ref().map(Surface::progress)).unwrap_or(p)
         });
         live.closing = lock(&self.closing).is_some();
+        live.floating = self.floating.load(SeqCst);
         live
     }
 
@@ -311,6 +319,7 @@ fn demo_live(tick: u32, s: &Snapshot) -> Live {
     let list = |p: Option<&str>| p.unwrap_or_default().to_string();
     Live {
         closing: false,
+        floating: false,
         rev: 0,
         exam: None,
         cpu_pct: Some(wave(22.0, 12.0, 0.45)),

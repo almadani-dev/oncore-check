@@ -3,6 +3,7 @@
 mod elevated;
 mod exam;
 mod hand;
+mod net;
 mod reader;
 mod results;
 mod runtime;
@@ -163,7 +164,14 @@ fn main() {
             watt::watt_series,
             watt::watt_settings,
             watt::watt_calibrate,
-            watt::watt_kilo
+            watt::watt_kilo,
+            net::net_usage,
+            net::net_apps,
+            net::net_limit,
+            net::net_speed,
+            net::net_float,
+            net::net_drag,
+            net::net_show
         ])
         .build(tauri::generate_context!())
         .expect("tauri")

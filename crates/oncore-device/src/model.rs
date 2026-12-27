@@ -419,6 +419,8 @@ pub struct Live {
     pub exam: Option<Progress>,
     /// بدّه يسكّر، وفي نتيجة ما انحفظت
     pub closing: bool,
+    /// النافذة العايمة مفتوحة
+    pub floating: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

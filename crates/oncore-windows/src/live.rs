@@ -155,6 +155,7 @@ impl LiveReader {
         Live {
             rev: 0,
             closing: false,
+            floating: false,
             cpu_pct: s.cpu_util,
             cpu_w: watts(s.cpu_mw),
             online: s.online,

@@ -23,6 +23,7 @@
 |---|---|
 | **كل القطع من أول ما يفتح** | بطاقة لكل قطعة: المعالج، الرام، الهارد، البطارية، كروت الشاشة، الشبكة، الشاشات، وويندوز |
 | **كم واط** | تبويب لحاله: قديش الجهاز بيسحب من الكهربا، وقديش بيكلّفك بالساعة واليوم والشهر، ووين بتروح. بيقيس والبرنامج مفتوح بس |
+| **استهلاك النت** | من سجل ويندوز لآخر 60 يوم: كل يوم، كل برنامج، وكل شبكة. ومعه حد للباقة، ونافذة صغيرة عايمة للسرعة |
 | **مراقبة لايف** | رسم آخر دقيقة لكل قطعة، ومعه سحب الكهربا بالواط |
 | **صحة الهارد والبطارية** | نسبة صحة للهارد مع سبب كل نقص، وسجل SMART كامل، وسعة البطارية مقابل الأصلية |
 | **سطح الهارد** | بيقرأ كل الهارد وبيرسم خريطته: وين سريع، وين بطيء، ووين ما انقرأ |
@@ -46,7 +47,8 @@
 
 - ما بيبعت شي لأي مكان، وما بدّه حساب. فحص الواي فاي بيحكي مع الراوتر تبعك بس.
 - صوتك وصورتك والأزرار اللي بتكبسها ما بتنحفظ: بتروح أول ما تطلع من الصفحة. والبلوتوث بيعدّ الأجهزة القريبة، بدون أسماء.
-- النتائج بتضل عندك، بمجلد `oncore-check-results` جنب البرنامج (أو بالمستندات إذا المكان مقفول). قياس «كم واط» بنفس المجلد، وما بينكتب إلا إذا فتحت تبويبه. فيها موديل الجهاز ورقمه التسلسلي، وبتمسحها وقت ما بدك.
+- النتائج بتضل عندك، بمجلد `oncore-check-results` جنب البرنامج (أو بالمستندات إذا المكان مقفول). قياس «كم واط» بنفس المجلد، وما بينكتب إلا إذا فتحت تبويبه.
+- استهلاك النت بينقرأ بس لما تفتح تبويبه، وأسماء البرامج والشبكات ما بتنحفظ ولا بتدخل بالتقرير. بس اسم الشبكة اللي بتختارها لباقتك. فيها موديل الجهاز ورقمه التسلسلي، وبتمسحها وقت ما بدك.
 - ما بيفتح ملفاتك، وفحص الهارد قراءة بس. الكتابة بحالتين: النتيجة اللي بتطلب تحفظها، وفحص السرعة إذا وافقت عليه: ملف مؤقت بينمسح لحاله.
 - الواجهة بتحط ملفات مؤقتة بمجلد ويندوز المؤقت، وبتتنضّف أول ما تفتح البرنامج مرة ثانية.
 - بيطلب موافقة المدير لإشي واحد: قراءة صحة الهارد أول ما يفتح، وفحصه وقت الفحص. إذا قلت لأ، الباقي بيشتغل عادي.
@@ -103,6 +105,7 @@ cargo test --release --workspace --exclude oncore-ui
 
 - A card for every part the moment it opens: CPU, memory, disks, battery, GPUs, network, screens and Windows
 - Live graphs of the last minute, with power draw in watts
+- Network usage from Windows' own 60-day log: per day, per program and per network, a data plan limit, and a small floating window with the current speed
 - Kam Watt, a tab of its own: what the computer draws from the wall, what it costs per hour, day and month, and where it goes. It measures only while the app is open
 - Disk health as a percentage with a reason for every loss, the full SMART table, and battery capacity against its design
 - A full surface read drawn as a map: fast, slow and unreadable areas
@@ -122,7 +125,7 @@ cargo test --release --workspace --exclude oncore-ui
 
 It is built and checked on Windows with every change, but has not been tried on enough real machines yet.
 
-**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Results stay in an `oncore-check-results` folder next to the app (or in Documents when that place is read-only); they include the model and serial number, and you can delete them at any time. Your files are never opened, and testing a disk only reads it. Two things write: the results you ask to save, and the speed test, which asks first and uses a temporary file that Windows removes by itself. The interface keeps temporary files in the Windows temp folder and clears them the next time it opens. No drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
+**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Results stay in an `oncore-check-results` folder next to the app (or in Documents when that place is read-only); they include the model and serial number, and you can delete them at any time. Your files are never opened, and testing a disk only reads it. Two things write: the results you ask to save, and the speed test, which asks first and uses a temporary file that Windows removes by itself. Network usage is read only when its tab is opened, and program and network names are never saved or put in a report, except the network you pick for a data plan. The interface keeps temporary files in the Windows temp folder and clears them the next time it opens. No drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
 
 **Requirements:** Windows 10 or 11, 64-bit. A clean, never-updated Windows 10 may lack Microsoft's [WebView2](https://go.microsoft.com/fwlink/p/?LinkId=2124703); the app tells you if it does.
 

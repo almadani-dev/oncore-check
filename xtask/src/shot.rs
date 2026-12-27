@@ -134,6 +134,35 @@ fn file(p: &mut Page, button: &str) -> Res {
     Ok(())
 }
 
+/// باقة 200 جيجا: بتنحفظ وبتبيّن
+fn package(p: &mut Page) -> Res {
+    p.click("package")?;
+    p.wait("خانة الباقة", "!!document.getElementById('package-gb')")?;
+    p.eval("(i => { i.value = '٢٠٠'; i.dispatchEvent(new Event('input', { bubbles: true })) })(document.getElementById('package-gb'))")?;
+    p.click("package-save")?;
+    p.wait("الباقة", "!!document.querySelector('.net .facts')")
+}
+
+fn is_float(url: &str) -> bool {
+    url.contains("?float")
+}
+
+/// النافذة العايمة: بتفتح، بتقرأ، وبتتسكّر من زرها. والزر بالتبويب بيعرف
+fn floating(p: &mut Page, dir: &Path) -> Res {
+    p.click("tab-net")?;
+    p.wait("تبويب النت", "!!document.getElementById('float')")?;
+    p.click("float")?;
+    let mut f = Page::open(is_float)?;
+    f.wait("السرعة", "document.querySelector('.float')?.innerText.includes('/s')")?;
+    p.wait("الزر عارف", "document.getElementById('float').getAttribute('aria-pressed') === 'true'")?;
+    f.save(&dir.join("float.png"))?;
+    p.errors.append(&mut f.errors);
+    // ما في جواب: النافذة بتتسكّر
+    let _ = f.eval("document.querySelector('.float button').click()");
+    wait_for("تسكير العايمة", || page_url(is_float).is_err().then_some(()))?;
+    p.wait("الزر رجع", "document.getElementById('float').getAttribute('aria-pressed') === 'false'")
+}
+
 /// نافذة فحص الشاشة: بتفتح لحالها، بتغطّي الشاشة كلها، وبتتسكّر بـ Esc
 fn screen_test(p: &mut Page, dir: &Path) -> Res {
     p.click("tab-check")?;
@@ -174,7 +203,7 @@ fn screen_test(p: &mut Page, dir: &Path) -> Res {
 }
 
 pub fn run(dir: &Path, only: &[&str]) -> Res {
-    let mut p = Page::open(|u| !is_test(u))?;
+    let mut p = Page::open(|u| !is_test(u) && !is_float(u))?;
     p.wait("أول قراءة", "document.body.dataset.ready === '1'")?;
     // عشان يبيّن رسم آخر دقيقة
     sleep(Duration::from_secs(10));
@@ -182,7 +211,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if !demo && !only.is_empty() { only } else if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface", "drive", "bench", "speed", "watt"] } else { &["real"] };
+    let pages: &[&str] = if !demo && !only.is_empty() { only } else if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface", "drive", "bench", "speed", "watt", "net"] } else { &["real"] };
     let wanted = |page: &str| only.is_empty() || only.contains(&page);
     for page in pages.iter().filter(|p| wanted(p)) {
         // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
@@ -199,6 +228,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
             "cpu" => ("card-Cpu", ".mark"),
             "disk" => ("card-Disk-0-", ".scan-card"),
             "surface" => ("card-Disk-0-", ".scan-card"),
+            "net" => ("tab-net", ".net .day-bars"),
             "watt" => ("tab-watt", ".hero .dot"),
             "bench" | "speed" => ("card-Disk-0-", ".scan-card"),
             "drive" => ("card-Disk-1-", ".log"),
@@ -211,6 +241,12 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
         if *page == "drive" {
             // تقرير لهارد لحاله
             file(&mut p, "save-pdf")?;
+        }
+        if *page == "net" {
+            if demo {
+                package(&mut p)?;
+            }
+            p.wait("البرامج", "document.querySelectorAll('.usage li').length > 3")?;
         }
         if *page == "watt" {
             p.wait("أول قياس", "document.querySelector('.hero strong').innerText !== '–'")?;
@@ -253,6 +289,10 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
                 count += 1;
             }
         }
+    }
+    if demo && wanted("float") {
+        floating(&mut p, dir)?;
+        count += 1;
     }
     if demo && !wanted("screen") {
     } else if demo {

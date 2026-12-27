@@ -195,7 +195,12 @@ pub fn close_answer(app: AppHandle, s: Shared, leave: bool) {
 
 /// بنسأل بدل ما نسكّر، إذا في إشي بيروح
 pub fn guard(window: &WebviewWindow, state: Arc<State>) {
+    let app = window.app_handle().clone();
     window.on_window_event(move |e| {
+        // النافذة العايمة لحالها ما بتخلّي البرنامج شغال
+        if let tauri::WindowEvent::Destroyed = e {
+            app.exit(0);
+        }
         if let tauri::WindowEvent::CloseRequested { api, .. } = e {
             if state.unsaved() && !state.insists() {
                 api.prevent_close();

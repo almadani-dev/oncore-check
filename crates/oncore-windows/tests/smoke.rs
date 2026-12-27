@@ -3,7 +3,8 @@
 use oncore_device::health::Health;
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
 use oncore_device::bench::FILL;
-use oncore_windows::{bench, disks, live::LiveReader, ports, radio, screens, specs, speed};
+use oncore_device::usage::{Amount, DAYS};
+use oncore_windows::{bench, disks, live::LiveReader, ports, radio, screens, specs, speed, usage};
 use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
     Mutex,
@@ -173,6 +174,25 @@ fn speed_is_measured_and_the_file_is_gone() {
     assert!(b.rows[0].read.unwrap() > 1e6 && b.rows[1].read.is_none() && !b.complete());
     assert_eq!(left(), before, "الملف المؤقت لازم ينمسح");
     assert!(bench::bench("?:", size, &stop, |_, _| true).is_err());
+}
+
+/// أسماء البرامج والشبكات ما بتنكتب هون: نتيجة البناء بتنشاف
+#[test]
+fn windows_own_usage_log_is_read() {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let start = Instant::now();
+    let nets = usage::networks(now - 59 * 86400, now).unwrap();
+    let apps = usage::apps(now - 30 * 86400, now).unwrap();
+    let sum = |a: Amount| a.total() as f64 / (1u64 << 30) as f64;
+    let (by_net, by_app) = (nets.iter().map(|n| sum(n.used(30))).sum::<f64>(), apps.iter().map(|a| sum(a.amount)).sum::<f64>());
+    println!("{} networks {by_net:.1} GB, {} programs {by_app:.1} GB, {:?}", nets.len(), apps.len(), start.elapsed());
+    assert!(nets.iter().all(|n| n.days.len() == DAYS));
+    // الاسم الفاضي مسموح: ويندوز نفسه ما بيعرف لمين
+    assert!(apps.iter().all(|a| !a.name.contains('\\')));
+    let mut speed = usage::NetSpeed::default();
+    assert!(speed.read().is_none());
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(speed.read().is_some_and(|(down, up)| down >= 0.0 && up >= 0.0));
 }
 
 #[test]

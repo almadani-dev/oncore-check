@@ -4,6 +4,7 @@ mod disk;
 mod exam;
 mod hand;
 mod icons;
+mod net;
 mod part;
 mod plot;
 mod results;
@@ -18,6 +19,7 @@ use leptos::task::spawn_local;
 use oncore_device::record::About;
 use oncore_device::locks::{verdict, Check, Finding};
 use oncore_device::model::{Live, Section, Snapshot};
+use oncore_device::usage::Usage;
 use part::{PartPage, Status};
 use plot::{Spark, POINTS};
 use serde::{de::DeserializeOwned, Serialize};
@@ -62,6 +64,13 @@ pub fn call_with(app: App, cmd: &'static str, args: impl Serialize + 'static) {
     });
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tab {
+    Check,
+    Watt,
+    Net,
+}
+
 #[derive(Clone, Copy)]
 pub struct App {
     pub snap: RwSignal<Snapshot>,
@@ -75,8 +84,10 @@ pub struct App {
     pub stopping: RwSignal<bool>,
     /// الفحص بالإيد مفتوح
     pub guide: RwSignal<Option<hand::Guide>>,
-    /// تبويب «كم واط» هو المفتوح
-    pub watt: RwSignal<bool>,
+    pub tab: RwSignal<Tab>,
+    /// استهلاك النت، من أول ما ينفتح تبويبه
+    pub usage: RwSignal<Option<Usage>>,
+    pub usage_on: StoredValue<bool>,
     /// «النتائج المحفوظة» مفتوحة
     pub results: RwSignal<bool>,
     /// رقم أو اسم كل جهاز
@@ -95,7 +106,9 @@ impl App {
             asked: RwSignal::new(false),
             stopping: RwSignal::new(false),
             guide: RwSignal::new(None),
-            watt: RwSignal::new(false),
+            tab: RwSignal::new(Tab::Check),
+            usage: RwSignal::new(None),
+            usage_on: StoredValue::new(false),
             results: RwSignal::new(false),
             notes: RwSignal::new(vec![]),
         }
@@ -119,6 +132,11 @@ impl App {
                 self.history.with(|h| h.iter().map(|l| (t.get)(l.as_ref()?, s, card.index())).collect())
             })
         })
+    }
+
+    /// رسم من القراءة الحية نفسها، بدون بطاقة
+    pub fn flow(self, get: fn(&Live) -> Option<f64>) -> Signal<Vec<Option<f64>>> {
+        Signal::derive(move || self.history.with(|h| h.iter().map(|l| get(l.as_ref()?)).collect()))
     }
 
     fn show(self, card: Card) {
@@ -305,11 +323,11 @@ fn Root() -> impl IntoView {
     let app = App::new();
     spawn_local(follow_snapshot(app));
     spawn_local(follow_live(app));
-    let back = move || if app.watt.get_untracked() {} else if app.results.get_untracked() { app.results.set(false) } else { app.close() };
+    let back = move || if app.tab.get_untracked() != Tab::Check {} else if app.results.get_untracked() { app.results.set(false) } else { app.close() };
     window_event_listener(leptos::ev::keydown, move |e| {
         let asking = app.now.with_untracked(|l| l.as_ref().is_some_and(|l| l.closing));
         if e.key() == "Escape" && !asking {
-            match app.guide.get_untracked().filter(|_| !app.watt.get_untracked()) {
+            match app.guide.get_untracked().filter(|_| app.tab.get_untracked() == Tab::Check) {
                 Some(g) if g.owns_escape() => {}
                 Some(_) => app.guide.set(None),
                 None => back(),
@@ -343,15 +361,21 @@ fn Root() -> impl IntoView {
             <img class="by on-light" src="brand/oncore-light.png" alt="OnCore+" width="480" height="189"/>
         </header>
         <nav class="tabs" aria-label=T.tabs>
-            {[(T.tab_check, false), (T.tab_watt, true)].map(|(name, watt)| view! {
-                <button id=if watt { "tab-watt" } else { "tab-check" } aria-current=move || (app.watt.get() == watt).then_some("page")
-                    on:click=move |_| { app.watt.set(watt); window().scroll_to_with_x_and_y(0.0, 0.0) }>{name}</button>
+            {[(T.tab_check, Tab::Check, "tab-check"), (T.tab_watt, Tab::Watt, "tab-watt"), (T.tab_net, Tab::Net, "tab-net")].map(|(name, tab, id)| {
+                let alarm = Memo::new(move |_| (tab == Tab::Net).then(|| net::alarm(app)).flatten());
+                view! {
+                    <button id=id aria-current=move || (app.tab.get() == tab).then_some("page") aria-label=move || alarm.get().map(|_| T.tab_net_warn)
+                        on:click=move |_| { app.tab.set(tab); window().scroll_to_with_x_and_y(0.0, 0.0) }>
+                        {name}{move || alarm.get().map(|t| view! { <span class=t.class()><Icon path=t.icon()/></span> })}
+                    </button>
+                }
             }).into_iter().collect_view()}
         </nav>
         <Show when=move || demo.get()><p class="demo">{T.demo}</p></Show>
         <main>
             {move || match (guiding.get(), app.results.get(), app.open.get()) {
-                _ if app.watt.get() => view! { <watt::WattPage/> }.into_any(),
+                _ if app.tab.get() == Tab::Watt => view! { <watt::WattPage/> }.into_any(),
+                _ if app.tab.get() == Tab::Net => view! { <net::NetPage app/> }.into_any(),
                 (true, ..) => view! { <hand::GuidePage app/> }.into_any(),
                 (_, true, _) => view! { <results::Pages app/> }.into_any(),
                 (.., Some(card)) => view! { <PartPage card app/> }.into_any(),
@@ -367,6 +391,8 @@ pub fn start() {
     console_error_panic_hook::set_once();
     if hand::screen::is_test_window() {
         mount_to_body(hand::screen::ScreenTest);
+    } else if net::is_float_window() {
+        mount_to_body(net::Float);
     } else if results::report::is_report_window() {
         mount_to_body(results::report::ReportWindow);
     } else {

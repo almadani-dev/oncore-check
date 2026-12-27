@@ -44,7 +44,7 @@ fn text(e: impl std::fmt::Display) -> String {
 }
 
 /// اسم ثابت للجهاز بين تشغيلة وتشغيلة (FNV-1a)، بدون رقمه التسلسلي
-fn machine_folder(s: &State) -> String {
+pub fn machine_folder(s: &State) -> String {
     // التبويب ممكن ينفتح قبل ما نعرف أي جهاز هاد، ووقتها كل الأجهزة بتصير بمجلد واحد
     let start = Instant::now();
     while s.snapshot().machine == Section::Reading && start.elapsed() < Duration::from_secs(12) {
