@@ -1,5 +1,6 @@
 //! الفحص بالإيد: القسم بالشاشة الأولى، والصفحة اللي بتمشي خطوة خطوة. كل قطعة إلها ملف.
 mod keyboard;
+mod patterns;
 mod pointer;
 mod ports;
 mod radio;

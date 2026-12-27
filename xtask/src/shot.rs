@@ -148,7 +148,22 @@ fn screen_test(p: &mut Page, dir: &Path) -> Res {
         let size = t.eval("`${innerWidth}x${innerHeight} من ${screen.width}x${screen.height}`")?;
         p.errors.push(format!("فحص الشاشة مش مغطّيها: {size}"));
     }
-    t.save(&dir.join("screen-test.png"))?;
+    // الأشكال المرسومة بكسل بكسل، والقائمة
+    for (i, shape) in [(0, "master"), (11, "gamma"), (12, "lines"), (8, "dark")] {
+        t.click("shapes")?;
+        t.wait("قائمة الأشكال", "!!document.querySelector('.shapes')")?;
+        if i == 0 {
+            t.save(&dir.join("screen-shapes.png"))?;
+        }
+        t.eval(&format!("document.querySelectorAll('.shapes .hand-card')[{i}].click()"))?;
+        t.wait(shape, &format!("!!document.querySelector('.stage.{shape} canvas')"))?;
+        sleep(Duration::from_millis(500));
+        t.save(&dir.join(format!("screen-{shape}.png")))?;
+        let exact = "(c => c.width === Math.round(innerWidth * devicePixelRatio) && c.height === Math.round(innerHeight * devicePixelRatio))(document.querySelector('canvas'))";
+        if t.eval(exact)? != true {
+            p.errors.push(format!("{shape}: بكسل الرسمة مش بكسل الشاشة"));
+        }
+    }
     p.errors.append(&mut t.errors);
     let esc = |kind| json!({"type": kind, "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27});
     // ما في جواب: النافذة بتتسكّر أول ما ينكبس
@@ -229,7 +244,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
             }
         }
     }
-    if demo && !only.is_empty() {
+    if demo && !wanted("screen") {
     } else if demo {
         screen_test(&mut p, dir)?;
         count += 1;

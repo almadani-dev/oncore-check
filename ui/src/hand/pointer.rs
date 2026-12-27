@@ -9,6 +9,7 @@ use leptos::task::spawn_local;
 use oncore_device::exam::Measured;
 use oncore_device::hand::{TouchRun, TouchpadRun};
 use serde::Serialize;
+use std::collections::HashSet;
 
 /// أقل من هيك رجفة إصبع، مش سحب
 const DRAG: i32 = 60;
@@ -83,23 +84,34 @@ pub fn Touch(app: App, done: Done) -> impl IntoView {
     let cells = (0..COLS * ROWS).map(|i| RwSignal::new(under_buttons(i))).collect::<Vec<_>>();
     let all = StoredValue::new(cells.clone());
     let total = (0..COLS * ROWS).filter(|i| !under_buttons(*i)).count() as u32;
+    // الأصابع اللي على الشاشة هلق، وأكثر عدد مع بعض
+    let (down, most) = (StoredValue::new(HashSet::<i32>::new()), RwSignal::new(0u32));
     let missed = Memo::new(move |_| all.with_value(|c| c.iter().filter(|c| !c.get()).count() as u32));
-    let finish = move || done.run(Measured::Touch(TouchRun { cells: total, missed: missed.get_untracked() }));
-    Effect::new(move |_| if missed.get() == 0 { finish() });
+    let finish = move || done.run(Measured::Touch(TouchRun { cells: total, missed: missed.get_untracked(), fingers: most.get_untracked() }));
     let paint = move |e: PointerEvent| {
         if e.pointer_type() != "touch" {
             return;
         }
+        down.update_value(|d| {
+            d.insert(e.pointer_id());
+            most.update(|m| *m = (*m).max(d.len() as u32));
+        });
         let size = |v: Result<wasm_bindgen::JsValue, _>| v.ok().and_then(|v| v.as_f64()).unwrap_or(1.0);
         let cell = |at: i32, full: f64, n: usize| ((at.max(0) as f64 / full * n as f64) as usize).min(n - 1);
         let (x, y) = (cell(e.client_x(), size(window().inner_width()), COLS), cell(e.client_y(), size(window().inner_height()), ROWS));
         all.with_value(|c| c[y * COLS + x].set(true));
     };
+    let lifted = move |e: PointerEvent| {
+        down.update_value(|d| {
+            d.remove(&e.pointer_id());
+        });
+    };
     view! {
-        <div class="touch" on:pointermove=paint on:pointerdown=paint>
+        <div class="touch" on:pointermove=paint on:pointerdown=paint on:pointerup=lifted on:pointercancel=lifted>
             {cells.into_iter().map(|c| view! { <i class:on=move || c.get()></i> }).collect_view()}
             <div class="card touch-say">
                 <p class="n" role="status">{move || fill(T.touch_left, &[&missed.get().to_string()])}</p>
+                <p class="soft small n">{move || fill(T.touch_two, &[&most.get().to_string()])}</p>
                 <div class="acts">
                     <button class="main" on:click=move |_| finish()>{T.finish}</button>
                     <button class="ghost" on:click=move |_| app.guide.set(None)>{T.stop}</button>

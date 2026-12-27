@@ -74,6 +74,7 @@ pub enum Reason {
     /// حركات التاتش اللي ما زبطت
     Missing(Vec<Gesture>),
     TouchDead { missed: u32, cells: u32 },
+    Fingers(u32),
     SpeakerSilent { left: bool, right: bool },
     SpeakerRattle,
     SoundWeak,
@@ -92,6 +93,7 @@ pub enum Reason {
     ScreenBroken,
     DeadPixels(u32),
     Uneven,
+    Burn,
     BleedSlight,
     BleedClear,
     Ghosting,
@@ -148,7 +150,11 @@ pub fn score(m: &Measured) -> Score {
         Measured::Screen(s) => screen(s),
         Measured::Keyboard(k) => keyboard(k),
         Measured::Touchpad(t) => touchpad(t),
-        Measured::Touch(t) => found(if t.missed == 0 { vec![] } else { vec![(40, Reason::TouchDead { missed: t.missed, cells: t.cells })] }),
+        Measured::Touch(t) => {
+            let mut s = found(if t.missed == 0 { vec![] } else { vec![(40, Reason::TouchDead { missed: t.missed, cells: t.cells })] });
+            s.reasons.extend((t.fingers > 1).then_some(Reason::Fingers(t.fingers)));
+            s
+        }
         Measured::Speakers(s) => speakers(s),
         Measured::Mic(s) => found(match s {
             Sound::Clear => vec![],
@@ -419,6 +425,7 @@ fn screen(s: &ScreenRun) -> Score {
             (s.broken, 20, Reason::ScreenBroken),
             (s.dead_pixels > 0, dead, Reason::DeadPixels(s.dead_pixels)),
             (s.uneven, 60, Reason::Uneven),
+            (s.burn, 50, Reason::Burn),
             (s.bleed == Bleed::Clear, 60, Reason::BleedClear),
             (s.bleed == Bleed::Slight, 90, Reason::BleedSlight),
             (s.ghosting, 100, Reason::Ghosting),
@@ -687,7 +694,7 @@ mod tests {
         ] {
             assert_eq!(points(Measured::Touchpad(run.clone())), Some(want), "{run:?}");
         }
-        let touch = |missed| Measured::Touch(TouchRun { cells: 96, missed });
+        let touch = |missed| Measured::Touch(TouchRun { cells: 96, missed, fingers: 2 });
         assert_eq!((points(touch(0)), points(touch(1))), (Some(100), Some(40)));
     }
 
@@ -730,6 +737,7 @@ mod tests {
             (ScreenRun { dead_pixels: 6, ..clean() }, 30),
             (ScreenRun { broken: true, ..clean() }, 20),
             (ScreenRun { uneven: true, ..clean() }, 60),
+            (ScreenRun { burn: true, ..clean() }, 50),
             (ScreenRun { bleed: Bleed::Slight, ..clean() }, 90),
             (ScreenRun { bleed: Bleed::Clear, ..clean() }, 60),
             (ScreenRun { ghosting: true, ..clean() }, 100),

@@ -25,6 +25,8 @@ pub struct ScreenRun {
     pub bleed: Bleed,
     /// ظلال بالحركة
     pub ghosting: bool,
+    /// ظل صورة قديمة محفور
+    pub burn: bool,
     /// التردد المقاس
     pub hz: Option<f64>,
 }
@@ -52,6 +54,8 @@ pub struct TouchpadRun {
 pub struct TouchRun {
     pub cells: u32,
     pub missed: u32,
+    /// أكثر عدد أصابع مع بعض
+    pub fingers: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

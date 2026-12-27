@@ -151,6 +151,8 @@ pub fn reason(r: &Reason) -> (Tone, String) {
         Reason::PortsFailed(n) => (Bad, fill(T.why_ports_failed, &[&n.to_string()])),
         Reason::ScreenBroken => (Bad, T.why_broken.into()),
         Reason::DeadPixels(n) => (Bad, fill(T.why_dead, &[&n.to_string()])),
+        Reason::Burn => (Bad, T.why_burn.into()),
+        Reason::Fingers(n) => (Good, fill(T.why_fingers, &[&n.to_string()])),
         Reason::Uneven => (Warn, T.why_uneven.into()),
         Reason::BleedSlight => (Quiet, T.why_bleed_slight.into()),
         Reason::BleedClear => (Warn, T.why_bleed_clear.into()),

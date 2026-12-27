@@ -31,7 +31,7 @@
 | **الشاشات الخارجية** | بتطلع لحالها أول ما تنشبك: الحجم، سنة الصنع، وإذا شغالة أقل من قدرتها |
 | **قياس سرعة خفيف** | المعالج والرام والهارد، حوالي 6 ثواني |
 | **فحص تلقائي** | 5 أو 10 أو 20 دقيقة لكل الجهاز، أو قطعة لحالها: الهارد، الرام، المعالج، كروت الشاشة، والبطارية |
-| **فحص الشاشة** | شاشة اللابتوب، أو شاشة خارجية لحالها: ألوان وحركة ملء الشاشة، وأنت بتعلّم البكسل الميت وبتجاوب شو شفت. ومعه قياس التردد الحقيقي |
+| **فحص الشاشة** | شاشة اللابتوب، أو شاشة خارجية لحالها: 19 شكل ملء الشاشة (ألوان، درجات، غاما، خطوط بكسل، زوايا، حركة، واستجابة)، وأنت بتعلّم البكسل الميت وبتجاوب شو شفت. ومعه قياس التردد الحقيقي |
 | **فحص بإيدك** | الكيبورد، التاتش، اللمس، السماعات، المايك، الكاميرا، الواي فاي، البلوتوث، والمنافذ. خطوة خطوة، وبتقدر تتخطّى |
 | **علامة من 100 لكل قطعة** | مع السبب، وجنبها تصنيف للقوة، ومعدل للجهاز كله. تجريبية لحد ما تنضبط على أجهزة معروفة |
 | **شو بيستاهل يتصلّح أو يتبدّل** | نصيحة لكل مشكلة، وإذا الهارد القديم أو الرام القليلة مبطّئين الجهاز |
@@ -110,7 +110,7 @@ cargo test --release --workspace --exclude oncore-ui
 - External monitors appear as soon as they are plugged in
 - A light speed test of the CPU, memory and system disk
 - An automatic test of 5, 10 or 20 minutes for the whole machine, or a single part: disks, memory, CPU, GPUs and battery
-- A screen test for the laptop panel or an external monitor: full-screen colours and motion, you mark dead pixels and answer what you saw, and it measures the real refresh rate
+- A screen test for the laptop panel or an external monitor: 19 full-screen patterns (colours, shades, gamma, pixel lines, viewing angles, motion and response), you mark dead pixels and answer what you saw, and it measures the real refresh rate
 - Guided checks, step by step: keyboard, touchpad, touch, speakers, microphone, camera, Wi-Fi, Bluetooth and ports
 - Advice on what is worth repairing or replacing
 - Saved results next to the app, with a PDF report for the customer

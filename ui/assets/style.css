@@ -234,6 +234,20 @@ progress:indeterminate{background:linear-gradient(90deg,transparent,var(--acc),t
 .stage.motion i:nth-of-type(1){top:15%}.stage.motion i:nth-of-type(2){top:42%;background:#000;animation-duration:1.7s}.stage.motion i:nth-of-type(3){top:69%;background:#f00;animation-duration:1.2s}
 @keyframes run{to{transform:translateX(calc(100vw + 90px))}}
 .stage.flicker{background:repeating-conic-gradient(#000 0 25%,#808080 0 50%) 0 0/2px 2px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.stage.gamma>b{position:absolute;top:73%;transform:translateX(-50%);padding:2px 12px;border-radius:8px;background:#000;color:#fff;font-size:20px}
+.stage.angles{background:#7f7fa0}
+.stage.angles>i{position:absolute;width:20vmin;height:20vmin;margin:-10vmin;border-radius:50%;background:#a07fa0}
+.stage.angles>i:nth-of-type(1){left:14%;top:20%}.stage.angles>i:nth-of-type(2){left:86%;top:20%}.stage.angles>i:nth-of-type(3){left:50%;top:50%}.stage.angles>i:nth-of-type(4){left:14%;top:80%}.stage.angles>i:nth-of-type(5){left:86%;top:80%}
+.stage.response{background:linear-gradient(#000 0 33.3%,#404040 0 66.6%,#c0c0c0 0)}
+.stage.response>i{position:absolute;left:0;width:120px;height:18vh;animation:run 2s linear infinite}
+.stage.response>i:nth-of-type(1){top:7.6%;background:#404040}.stage.response>i:nth-of-type(2){top:41%;background:#c0c0c0}.stage.response>i:nth-of-type(3){top:74.3%;background:#fff}
+.stage.persist{background:#808080}
+.stage.persist>i{position:absolute;inset:0;background:repeating-conic-gradient(#000 0 25%,#fff 0 50%) 0 0/160px 160px;animation:hold 20s infinite}
+@keyframes hold{0%,60%{opacity:1}60.01%,100%{opacity:0}}
+.shapes{position:fixed;inset:0;overflow:auto;background:rgba(1,16,42,.8);z-index:2}
+.shapes .card.asks{width:min(100%,960px)}
+.hand-card.picked{border-color:var(--acc-ink);box-shadow:inset 0 0 0 1px var(--acc-ink)}
 .stage s{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;border:2px solid #000;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff}
 .tools{position:absolute;inset-inline:0;bottom:5vh;margin-inline:auto;width:min(92vw,640px);display:grid;gap:12px;cursor:default;transition:opacity .25s;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 .tools.off{opacity:0;pointer-events:none}
