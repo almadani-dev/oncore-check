@@ -181,7 +181,11 @@ fn speed_is_measured_and_the_file_is_gone() {
 fn windows_own_usage_log_is_read() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
     let start = Instant::now();
-    let nets = usage::networks(now - 59 * 86400, now).unwrap();
+    let nets = match usage::networks(now - 59 * 86400, now) {
+        // ‏E_NOTIMPL: ‏Windows Server (جهاز البناء) ما فيه هالسجل. على ويندوز 10 و11 موجود، وأي خطأ ثاني فشل
+        Err(e) if e.contains("0x80004001") => return println!("no usage log on this Windows: {e}"),
+        r => r.unwrap(),
+    };
     let apps = usage::apps(now - 30 * 86400, now).unwrap();
     let sum = |a: Amount| a.total() as f64 / (1u64 << 30) as f64;
     let (by_net, by_app) = (nets.iter().map(|n| sum(n.used(30))).sum::<f64>(), apps.iter().map(|a| sum(a.amount)).sum::<f64>());
