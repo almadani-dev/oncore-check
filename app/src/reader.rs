@@ -1,8 +1,8 @@
 //! بيقرأ كل قسم بخيط لحاله، وبيجمعهم بـ `Snapshot` اللي بتعرضه الواجهة.
 use crate::{elevated, exam::Control, results::Report};
 use oncore_device::{
-    exam::{DiskKind, Outcome, PartId},
-    health::Health,
+    exam::{same_drive, DiskKind, Outcome, PartId},
+    health::{Attribute, DiskHealth, Health, Warning},
     model::*,
     record::About,
     surface::Surface,
@@ -59,6 +59,9 @@ impl State {
         let device: Device = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         let mut snapshot = Snapshot::from(device);
         snapshot.demo = true;
+        if let Section::Ready(d) = &mut snapshot.disks {
+            demo_drives(d);
+        }
         snapshot.speed = Section::Ready(Speed {
             cpu_single: Some(1000),
             cpu_multi: Some(1000),
@@ -93,7 +96,7 @@ impl State {
         self.measuring.load(SeqCst) || self.asking.load(SeqCst)
     }
 
-    pub fn live(&self) -> Live {
+    pub fn live(self: &Arc<Self>) -> Live {
         let snapshot = self.snapshot();
         let mut live =
             if snapshot.demo { demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot) } else { self.read_live() };
@@ -103,10 +106,35 @@ impl State {
         live
     }
 
-    fn read_live(&self) -> Live {
+    /// ويندوز بياخد نص ثانية ليجاوب، فبخيط لحاله. صحة اللي ضل مشبوك بتضل: قراءتها بدها مدير
+    fn follow_drives(self: &Arc<Self>) {
+        let me = self.clone();
+        spawn(move || {
+            // القطعة بتبيّن قبل أقسامها بشوي
+            sleep(Duration::from_secs(1));
+            let Section::Ready(mut now) = within(LIMIT, disks::read) else { return };
+            let old = me.snapshot().disks.ready().cloned().unwrap_or_default().disks;
+            for d in now.disks.iter_mut().filter(|d| !matches!(d.health, Health::Ready(_))) {
+                if let Some(o) = old.iter().find(|o| o.index == d.index && o.key == d.key) {
+                    d.health = o.health.clone();
+                }
+            }
+            lock(&me.files).retain(|(a, _)| !matches!(a, About::Drive(i) if !same_drive(&PartId::Drive(*i), &old, &now.disks)));
+            me.change(|s| {
+                s.exam.keep_drives(&old, &now.disks);
+                s.disks = Section::Ready(now);
+            });
+        });
+    }
+
+    fn read_live(self: &Arc<Self>) -> Live {
         let mut reader = lock(&self.live);
         let reader = reader.get_or_insert_with(LiveReader::new);
         let live = reader.read();
+        // أول قراءة لسا ما خلصت: هي بتشوفه
+        if reader.drives_changed() && self.snapshot().disks != Section::Reading {
+            self.follow_drives();
+        }
         if reader.screens_changed() {
             if let Ok(list) = screens::read() {
                 // الشاشة الجاية ملف لحالها، حتى لو نفس الموديل
@@ -209,6 +237,44 @@ impl State {
         let device = self.snapshot().device(now.format("%Y-%m-%d").to_string()).for_capture();
         let text = serde_json::to_string_pretty(&device).map_err(|e| e.to_string())?;
         write_first(folders, &now.format("oncore-check-%Y-%m-%d-%H%M%S.json").to_string(), &text)
+    }
+}
+
+/// هارد قديم وفلاشة، عشان العرض يبيّن الهاردات الخارجية وسجل SMART
+fn demo_drives(d: &mut Disks) {
+    let line = |id, value, limit, raw| Attribute { id, value, worst: value, limit, raw };
+    let health = DiskHealth {
+        power_on_hours: Some(23_410),
+        power_cycles: Some(5_120),
+        temp_c: Some(38),
+        warnings: vec![Warning::Reallocated(8), Warning::Pending(2)],
+        attributes: vec![
+            line(1, 100, 51, 0), line(3, 189, 21, 1541), line(5, 200, 140, 8), line(9, 68, 0, 23_410), line(10, 100, 0, 0),
+            line(12, 95, 0, 5_120), line(192, 200, 0, 310), line(193, 150, 0, 151_022), line(194, 109, 0, 38), line(197, 200, 0, 2),
+            line(198, 100, 0, 0), line(199, 200, 0, 0),
+        ],
+        ..Default::default()
+    };
+    let drive = |index, name: &str, size, flash, health| Disk {
+        friendly_name: Some(name.into()),
+        bus_type: Some("USB".into()),
+        size: Some(size),
+        index: Some(index),
+        external: true,
+        flash,
+        health,
+        ..Default::default()
+    };
+    d.disks.push(drive(1, "WD My Passport", 1_000_170_586_112, false, Health::Ready(health)));
+    d.disks.push(drive(2, "SanDisk Ultra", 61_530_439_680, true, Health::Unsupported));
+    for (letter, disk, size, free) in [("E:", 1, 1_000_169_537_536, 412_000_000_000), ("F:", 2, 61_529_391_104, 50_100_000_000)] {
+        d.volumes.push(Volume {
+            device_id: Some(letter.into()),
+            file_system: Some("exFAT".into()),
+            size: Some(size),
+            free_space: Some(free),
+            disk: Some(disk),
+        });
     }
 }
 

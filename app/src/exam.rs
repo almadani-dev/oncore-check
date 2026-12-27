@@ -110,7 +110,8 @@ fn job(state: &Arc<State>, owner: isize, index: u32, job: Job, work: impl FnOnce
     *lock(&c.clock) = Clock::default();
     state.change(|s| {
         s.exam.notice = None;
-        s.exam.running = Some(Running { parts: vec![PartId::Disk(index)], prompt: None, job: Some(job) });
+        let disk = s.disks.ready().and_then(|d| d.disks.iter().find(|d| d.index == Some(index)));
+        s.exam.running = Some(Running { parts: disk.and_then(Disk::part).into_iter().collect(), prompt: None, job: Some(job) });
     });
     alone(state, owner, work);
 }
@@ -172,13 +173,11 @@ impl State {
     /// بيزيد على نتيجة الهارد، وبيحكم من جديد. بدون فحص قبله بيبلّش من صحته
     pub fn update_disk(&self, index: u32, f: impl FnOnce(&mut DiskRun)) {
         self.change(|s| {
-            let part = PartId::Disk(index);
+            let Some(d) = s.disks.ready().and_then(|d| d.disks.iter().find(|d| d.index == Some(index))) else { return };
+            let Some(part) = d.part() else { return };
             let mut run = match s.exam.result(&part).map(|o| &o.measured) {
                 Some(Measured::Disk(d)) => d.clone(),
-                _ => {
-                    let Some(d) = s.disks.ready().and_then(|d| d.disks.iter().find(|d| d.index == Some(index))) else { return };
-                    DiskRun::of(d, d.health.clone(), None, None)
-                }
+                _ => DiskRun::of(d, d.health.clone(), None, None),
             };
             f(&mut run);
             s.exam.record(part, judge(Measured::Disk(run)));
@@ -233,7 +232,7 @@ impl Bench for Run<'_> {
     fn measure(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Outcome)> {
         let list = if self.state.snapshot().demo {
             self.demo(step, time)
-        } else if step.iter().any(|p| matches!(p, PartId::Disk(_))) {
+        } else if step.iter().any(|p| p.disk().is_some()) {
             self.disks(step, time)
         } else {
             step.iter().filter_map(|p| Some((p.clone(), self.one(p, time)?))).collect()
@@ -298,7 +297,7 @@ impl Run<'_> {
     fn disks(&self, step: &[PartId], time: Duration) -> Vec<(PartId, Measured)> {
         let s = self.state.snapshot();
         let Some(found) = s.disks.ready() else { return vec![] };
-        let indexes: Vec<u32> = step.iter().filter_map(|p| if let PartId::Disk(i) = p { Some(*i) } else { None }).collect();
+        let indexes: Vec<u32> = step.iter().filter_map(PartId::disk).collect();
         let system = found.system().filter(|d| d.index.is_some_and(|i| indexes.contains(&i)));
         let system_mbps = system.and_then(|d| {
             let rotating = DiskKind::of(d) == DiskKind::Hdd;
@@ -335,7 +334,7 @@ impl Run<'_> {
             .filter_map(|d| {
                 let disk = found.disks.iter().find(|x| x.index == Some(d.index))?;
                 let measured = system_mbps.filter(|_| system == Some(disk));
-                let part = PartId::Disk(d.index);
+                let part = disk.part()?;
                 let mut run = DiskRun::of(disk, d.health, measured, d.scan);
                 if let Some(old) = s.exam.result(&part) {
                     run.keep(&old.measured);
@@ -359,17 +358,14 @@ impl Run<'_> {
                 let total = s.ram.ready().map(Ram::total_bytes).unwrap_or_default();
                 Measured::Ram(RamRun { secs, tested: total / 10 * 7, total, passes: 14, errors: 0 })
             }
-            PartId::Disk(i) => {
-                let health = DiskHealth { life_left_pct: Some(97), media_errors: Some(0), ..Default::default() };
-                let scan = Scan { read_bytes: 148 << 30, mbps: Some(3120.0), ..Default::default() };
-                let disk = s.disks.ready().and_then(|d| d.disks.iter().find(|x| x.index == Some(*i)));
-                Measured::Disk(DiskRun {
-                    health: Health::Ready(health),
-                    kind: disk.map(DiskKind::of).unwrap_or_default(),
-                    read_mbps: scan.mbps,
-                    scan: Some(scan),
-                    surface: None,
-                })
+            PartId::Disk(i) | PartId::Drive(i) => {
+                let disk = s.disks.ready()?.disks.iter().find(|x| x.index == Some(*i))?;
+                let good = DiskHealth { life_left_pct: Some(97), media_errors: Some(0), ..Default::default() };
+                let (health, read_bytes, mbps) = match &disk.health {
+                    h if disk.external => (h.clone(), 5 << 30, 108.0),
+                    _ => (Health::Ready(good), 148 << 30, 3120.0),
+                };
+                Measured::Disk(DiskRun::of(disk, health, None, Some(Scan { read_bytes, mbps: Some(mbps), ..Default::default() })))
             }
             PartId::Gpu(name) => {
                 let gflops = if name.contains("NVIDIA") { 2900.0 } else { 1650.0 };

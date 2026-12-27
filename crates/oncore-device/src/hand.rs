@@ -135,7 +135,7 @@ impl Measured {
 impl Exam {
     /// علامات الجهاز نفسه: الشاشة الخارجية إلها علامة لحالها
     pub fn own(&self) -> Vec<Score> {
-        self.results.iter().filter(|(p, _)| !matches!(p, PartId::Monitor(_))).map(|(_, o)| o.score.clone()).collect()
+        self.results.iter().filter(|(p, _)| !p.outside()).map(|(_, o)| o.score.clone()).collect()
     }
 
     /// شاشة خارجية انفصلت: الجاية ممكن تكون غيرها ونفس الموديل، فنتيجتها بتروح معها

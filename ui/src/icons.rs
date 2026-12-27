@@ -4,6 +4,8 @@ use leptos::prelude::*;
 pub const CPU: &str = r#"<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>"#;
 pub const RAM: &str = r#"<path d="M6 19v-3M10 19v-3M14 19v-3M18 19v-3M8 11V9M16 11V9M12 11V9M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/>"#;
 pub const DISK: &str = r#"<path d="M22 12H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zM6 16h.01M10 16h.01"/>"#;
+pub const DISK_OUT: &str = r#"<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6.01 18H6M10.01 18H10M15 10v4M17.84 7.17a4 4 0 0 0-5.66 0M20.66 4.34a8 8 0 0 0-11.31 0"/>"#;
+pub const STICK: &str = r#"<path d="M7 9h10v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM9 9V3h6v6M11 6h.01M13 6h.01"/>"#;
 pub const BATTERY: &str = r#"<rect width="16" height="10" x="2" y="7" rx="2"/><path d="M22 11v2M6 11v2M10 11v2"/>"#;
 pub const GPU: &str = r#"<path d="M2 21V3M2 5h18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H2.26M7 16v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3"/><circle cx="16" cy="10.5" r="2"/><circle cx="8" cy="10.5" r="2"/>"#;
 pub const WIFI: &str = r#"<path d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0"/>"#;

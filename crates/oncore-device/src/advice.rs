@@ -31,7 +31,7 @@ pub fn advice(s: &Snapshot) -> Vec<Advice> {
     for (part, points) in marks {
         match (word(points), part) {
             // إلها تقرير لحالها
-            (_, PartId::Monitor(_)) => {}
+            (_, part) if part.outside() => {}
             (Word::Bad, part) => all.push(Advice::Fix(part)),
             (Word::Watch, PartId::Battery) => all.push(Advice::BatterySoon(points)),
             _ => {}

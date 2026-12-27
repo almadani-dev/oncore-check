@@ -124,6 +124,15 @@ pub struct Disk {
     /// رقم الهارد عند ويندوز: ‎\\.\PhysicalDriveN
     pub index: Option<u32>,
     pub health: Health,
+    /// على USB أو قارئ كروت: مش من الجهاز
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub external: bool,
+    /// فلاشة أو كرت ذاكرة: ما إلها سجل صحة
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flash: bool,
+    /// اسم القطعة نفسها عند ويندوز، عشان نعرف إذا تبدّلت. فيه رقمها التسلسلي، فما بيطلع من البرنامج
+    #[serde(skip)]
+    pub key: String,
 }
 
 /// ويندوز بيعطي هالأرقام كنص، والملفات المحفوظة فيها الشكلين

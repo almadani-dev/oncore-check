@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use oncore_device::exam::PartId;
 use oncore_device::record::About;
 use oncore_device::facts::clean;
-use oncore_device::health::Health;
+use oncore_device::health::{Health, Warning};
 use oncore_device::model::*;
 
 /// صف بجدول التفاصيل. القيمة الناقصة بتنكتب «مش معروف»، ما بتنشال
@@ -90,7 +90,7 @@ fn tables(card: Card, s: &Snapshot) -> Vec<(String, Vec<Row>)> {
         }
         Card::Disk(_) => {
             let Some((all, d)) = s.disks.ready().and_then(|all| Some((all, all.disks.get(i)?))) else { return vec![] };
-            let volumes: Vec<&Volume> = all.volumes.iter().filter(|v| v.disk.is_none() || v.disk == d.index).collect();
+            let volumes: Vec<&Volume> = all.volumes.iter().filter(|v| (v.disk.is_none() && !d.external) || v.disk == d.index).collect();
             let mut first = vec![
                 row(T.model, latin(&d.friendly_name)),
                 row(T.size, d.size.map(decimal)),
@@ -279,9 +279,11 @@ fn notes(card: Card, s: &Snapshot) -> Vec<(Tone, String)> {
     match card {
         Card::Disk(_) => {
             if let Some(Health::Ready(h)) = s.disks.ready().and_then(|d| d.disks.get(i)).map(|d| &d.health) {
-                out.extend(h.warnings.iter().map(|w| (Tone::Bad, warning(w))));
+                // القطاعات مكتوبة تحت مع الصحة، وكم نزّلتها
+                let sectors = |w: &&Warning| matches!(w, Warning::Reallocated(_) | Warning::Pending(_));
+                out.extend(h.warnings.iter().filter(|w| !sectors(w)).map(|w| (Tone::Bad, warning(w))));
             }
-            if s.disks.ready().is_some() && !has_speed(card, s) {
+            if s.disks.ready().and_then(|d| d.disks.get(i)).is_some_and(|d| !d.external) && !has_speed(card, s) {
                 out.push((Tone::Quiet, T.speed_other_disk.into()));
             }
         }
@@ -363,12 +365,11 @@ pub fn PartPage(card: Card, app: App) -> impl IntoView {
             {notes_view(true)}
             <Verdict card app/>
             {crate::disk::page(card, app)}
-            {move || {
-                let Card::Screen(_) = card else { return None };
-                let part = app.snap.with(|s| card.part(s));
-                let Some(PartId::Monitor(model)) = part else { return None };
-                Some(view! { <SaveCard app about=About::Monitor(model)/> })
-            }}
+            {
+                // قطعة من برّا الجهاز بتنحفظ لحالها
+                let part = Memo::new(move |_| app.snap.with(|s| card.part(s)));
+                move || part.get().filter(PartId::outside).map(|p| view! { <SaveCard app about=About::of(&p)/> })
+            }
             <Show when=move || needs_admin.get() && !examining.get()>
                 <div class="card ask">
                     <p>{T.read_health_why}</p>

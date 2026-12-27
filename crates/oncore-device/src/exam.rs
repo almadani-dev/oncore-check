@@ -15,6 +15,8 @@ pub enum PartId {
     Ram,
     /// رقم الهارد عند ويندوز
     Disk(u32),
+    /// هارد خارجي أو فلاشة، بنفس الترقيم. إله علامة لحاله
+    Drive(u32),
     Battery,
     Gpu(String),
     /// شاشة اللابتوب نفسه
@@ -90,6 +92,8 @@ pub struct DiskRun {
     pub scan: Option<Scan>,
     /// فحص السطح كله، إذا انطلب
     pub surface: Option<Surface>,
+    /// ما إلها سجل صحة، فعلامتها من القراءة
+    pub flash: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -117,6 +121,8 @@ pub struct BatteryRun {
     pub avg_w: Option<f64>,
 }
 
+// كم نتيجة بس لكل جهاز، فالحجم مش مهم
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Measured {
     Cpu(CpuRun),
@@ -136,6 +142,27 @@ pub enum Measured {
     Ports(PortsRun),
 }
 
+impl PartId {
+    /// رقم الهارد عند ويندوز، داخلي أو خارجي
+    pub fn disk(&self) -> Option<u32> {
+        match self {
+            Self::Disk(i) | Self::Drive(i) => Some(*i),
+            _ => None,
+        }
+    }
+
+    /// إله علامة وتقرير لحاله، وما بيدخل بمعدل الجهاز
+    pub fn outside(&self) -> bool {
+        matches!(self, Self::Monitor(_) | Self::Drive(_))
+    }
+}
+
+impl Disk {
+    pub fn part(&self) -> Option<PartId> {
+        self.index.map(if self.external { PartId::Drive } else { PartId::Disk })
+    }
+}
+
 impl DiskRun {
     /// `measured` سرعة هارد ويندوز المقاسة من قبل. لغيره بناخد سرعة القراءة ورا بعض
     pub fn of(d: &Disk, mut health: Health, measured: Option<f64>, scan: Option<Scan>) -> Self {
@@ -145,7 +172,7 @@ impl DiskRun {
                 h.warnings.push(Warning::Predicted);
             }
         }
-        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan, surface: None }
+        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan, surface: None, flash: d.flash }
     }
 }
 
@@ -257,11 +284,22 @@ impl Exam {
         self.results.iter().find(|(p, _)| p == part).map(|(_, o)| o)
     }
 
+    /// الهارد اللي انفصل بتروح نتيجته: ويندوز بيعطي رقمه للي بعده
+    pub fn keep_drives(&mut self, old: &[Disk], now: &[Disk]) {
+        self.results.retain(|(p, _)| !matches!(p, PartId::Drive(_)) || same_drive(p, old, now));
+    }
+
     /// نتيجة جديدة بدل القديمة لنفس القطعة
     pub fn record(&mut self, part: PartId, outcome: Outcome) {
         self.results.retain(|(p, _)| *p != part);
         self.results.push((part, outcome));
     }
+}
+
+/// نفس القطعة لسا مشبوكة بنفس الرقم؟
+pub fn same_drive(part: &PartId, old: &[Disk], now: &[Disk]) -> bool {
+    let key = |all: &[Disk]| all.iter().find(|d| d.part().as_ref() == Some(part)).map(|d| d.key.clone());
+    key(now).is_some_and(|k| key(old) == Some(k))
 }
 
 /// التقدّم بكل الفحص
@@ -289,7 +327,7 @@ pub fn parts(s: &Snapshot) -> Vec<PartId> {
     let battery = s.battery.ready().and_then(|b| b.as_ref()).map(|_| PartId::Battery);
     cpu.into_iter()
         .chain(ram)
-        .chain(disks.filter_map(|d| d.index).map(PartId::Disk))
+        .chain(disks.filter(|d| !d.external).filter_map(Disk::part))
         .chain(gpus.map(PartId::Gpu))
         .chain(battery)
         .collect()
@@ -313,7 +351,7 @@ pub fn plan(minutes: u32, parts: &[PartId]) -> Vec<(Vec<PartId>, Duration)> {
     let gpus = some(|p| matches!(p, PartId::Gpu(_)));
     let each_gpu = 20.0 / gpus.len().max(1) as f64;
     [
-        (some(|p| matches!(p, PartId::Disk(_))), 15.0),
+        (some(|p| p.disk().is_some()), 15.0),
         (some(|p| *p == PartId::Ram), 30.0),
         (some(|p| *p == PartId::Cpu), 25.0),
     ]
@@ -431,6 +469,36 @@ mod tests {
         assert_eq!((warnings(&ok), ok.kind, ok.read_mbps), (vec![], DiskKind::Nvme, Some(2000.0)));
         assert_eq!(warnings(&run("Unhealthy", vec![])), [Warning::Predicted]);
         assert_eq!(warnings(&run("Warning", vec![Warning::Spare])), [Warning::Spare]);
+    }
+
+    fn stick(index: u32, key: &str) -> Row {
+        Row { index: Some(index), key: key.into(), external: true, flash: true, ..Default::default() }
+    }
+
+    #[test]
+    fn outside_drives_are_not_part_of_the_laptop() {
+        let mut s = crate::hand::tests::victus();
+        let before = parts(&s);
+        let crate::model::Section::Ready(d) = &mut s.disks else { panic!() };
+        d.disks.push(stick(1, "a"));
+        assert_eq!(parts(&s), before);
+        assert_eq!(secs(10, &[Drive(1)]), [(vec![Drive(1)], 90)]);
+        s.exam.record(Drive(1), Outcome { at: String::new(), measured: Measured::Disk(DiskRun::default()), score: Score { points: Some(20), ..Default::default() } });
+        assert_eq!(s.exam.own(), [], "وما بتدخل بالمعدل");
+        assert_eq!((Drive(1).disk(), Disk(0).disk(), Cpu.disk()), (Some(1), Some(0), None));
+    }
+
+    #[test]
+    fn the_next_stick_does_not_inherit_a_result() {
+        let mut e = Exam::default();
+        for p in [Disk(0), Drive(1), Drive(2)] {
+            e.record(p, Outcome { at: String::new(), measured: Measured::Disk(DiskRun::default()), score: Score::default() });
+        }
+        let old = [stick(1, "a"), stick(2, "b")];
+        e.keep_drives(&old, &[stick(1, "a"), stick(2, "c")]);
+        assert_eq!(e.results.iter().map(|r| r.0.clone()).collect::<Vec<_>>(), [Disk(0), Drive(1)]);
+        e.keep_drives(&old, &[]);
+        assert_eq!(e.results.len(), 1);
     }
 
     #[test]

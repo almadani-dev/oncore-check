@@ -41,7 +41,9 @@ fn locks_are_read_not_guessed() {
 
 #[test]
 fn disks_and_screens() {
-    let d = disks::read().unwrap();
+    let mut d = disks::read().unwrap();
+    // اسم القطعة فيه رقمها التسلسلي، ونتيجة البناء بتنشاف
+    assert!(d.disks.iter_mut().all(|d| !std::mem::take(&mut d.key).is_empty()));
     println!("{d:?}");
     assert!(!d.disks.is_empty() && d.disks[0].size.unwrap() > 1 << 30);
     assert!(d.volumes.iter().any(|v| v.device_id.as_deref() == Some("C:") && v.disk.is_some()));

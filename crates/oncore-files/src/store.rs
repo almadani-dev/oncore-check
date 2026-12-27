@@ -90,6 +90,7 @@ fn name(r: &Record) -> String {
     let title = match &r.about {
         About::Machine => r.snapshot.machine.ready().and_then(|m| m.system.title()),
         About::Monitor(model) => monitor.or(Some(model.clone())),
+        About::Drive(_) => r.snapshot.disks.ready().and_then(|d| d.disks.first()?.friendly_name.clone()),
     };
     let time = r.saved.replace(':', "");
     let all = format!("{time} {}", title.unwrap_or_default());

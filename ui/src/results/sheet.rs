@@ -1,12 +1,13 @@
 //! نفس النتائج كجدول إكسل: سطر لكل جهاز، وورقة لحالها للشاشات الخارجية.
 use super::{title, tip, troubles};
-use crate::cards::{disk_kind, screen_name};
+use crate::cards::{disk_kind, screen_name, Card};
 use crate::finding;
 use crate::hand::face;
 use crate::text::{fill, T};
 use oncore_device::advice::advice;
 use oncore_device::exam::PartId;
 use oncore_device::facts::short_cpu;
+use oncore_device::health::Health;
 use oncore_device::locks::verdict;
 use oncore_device::record::{About, Record, Saved};
 use serde::Serialize;
@@ -125,6 +126,24 @@ fn monitor(r: &Record) -> Option<Vec<Cell>> {
     ])
 }
 
+fn drive(r: &Record) -> Option<Vec<Cell>> {
+    let s = &r.snapshot;
+    let d = s.disks.ready()?.disks.first()?;
+    let health = if let Health::Ready(h) = &d.health { Some(h) } else { None };
+    Some(vec![
+        text(&r.saved),
+        text(&r.note),
+        text(title(r)),
+        text(Card::Disk(0).face(s, None).title),
+        number(d.size.map(|b| (b as f64 / 1e9).round())),
+        number(health.and_then(|h| h.percent()).map(f64::from)),
+        number(health.and_then(|h| h.power_on_hours).map(|h| h as f64)),
+        r.average().map_or_else(|| text(T.untested), |p| Cell::Number(p.into())),
+        maybe(s.exam.results.first().map(|(_, o)| super::reasons(o))),
+        if s.demo { text(T.demo_short) } else { Cell::Empty },
+    ])
+}
+
 pub fn sheets(all: &[Saved]) -> Vec<Sheet> {
     let head = |names: &[&str]| names.iter().map(text).collect::<Vec<_>>();
     let mut machines = vec![head(&[
@@ -133,8 +152,10 @@ pub fn sheets(all: &[Saved]) -> Vec<Sheet> {
     machines[0].extend(mark_names().iter().map(|n| text(fill(T.col_mark, &[n]))));
     machines[0].extend(head(&[T.col_troubles, T.advice, T.col_demo]));
     let mut monitors = vec![head(&[T.col_date, T.col_note, T.screen_out, T.col_inches, T.col_year, T.col_now, T.col_best, T.score, T.col_why, T.col_demo])];
+    let mut drives = vec![head(&[T.col_date, T.col_note, T.name, T.kind, T.col_gb, T.col_health, T.hours_on, T.score, T.col_why, T.col_demo])];
     for s in all {
         match s.record.about {
+            About::Drive(_) => drives.extend(drive(&s.record)),
             About::Machine => machines.push(machine(&s.record)),
             About::Monitor(_) => monitors.extend(monitor(&s.record)),
         }
@@ -143,6 +164,9 @@ pub fn sheets(all: &[Saved]) -> Vec<Sheet> {
     let mut out = vec![sheet(T.sheet_devices, machines)];
     if monitors.len() > 1 {
         out.push(sheet(T.sheet_screens, monitors));
+    }
+    if drives.len() > 1 {
+        out.push(sheet(T.sheet_drives, drives));
     }
     out
 }

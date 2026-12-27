@@ -13,7 +13,7 @@ use windows::Win32::Storage::IscsiDisc::*;
 use windows::Win32::Storage::FileSystem::{BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows::Win32::System::{Ioctl::*, IO::DeviceIoControl};
 
-/// الهاردات الداخلية. الفلاشات والهاردات الخارجية تبعت الفاحص نفسه، فما بتنعرض
+/// الهاردات الداخلية أول، وبعدها اللي على USB وكروت الذاكرة
 pub fn read() -> Res<Disks> {
     #[derive(Deserialize)]
     #[serde(rename_all = "PascalCase")]
@@ -26,21 +26,28 @@ pub fn read() -> Res<Disks> {
         health_status: Option<u32>,
         spindle_speed: Option<u32>,
         firmware_version: Option<String>,
+        unique_id: Option<String>,
+        serial_number: Option<String>,
     }
     let rows: Vec<Row> = Wmi::open(r"ROOT\Microsoft\Windows\Storage")?.all(
-        "SELECT DeviceId, FriendlyName, MediaType, BusType, Size, HealthStatus, SpindleSpeed, FirmwareVersion FROM MSFT_PhysicalDisk",
+        "SELECT DeviceId, FriendlyName, MediaType, BusType, Size, HealthStatus, SpindleSpeed, FirmwareVersion, UniqueId, SerialNumber FROM MSFT_PhysicalDisk",
     )?;
     let mut disks: Vec<Disk> = rows
         .into_iter()
-        .filter(|r| r.bus_type != Some(7))
         .map(|r| {
             let index = r.device_id.and_then(|d| d.trim().parse().ok());
+            // ‏7: ‏USB، و12: كرت ذاكرة
+            let external = matches!(r.bus_type, Some(7 | 12));
+            let card = index.filter(|_| external).and_then(described).unwrap_or_default();
             Disk {
+                external,
+                flash: external && (card.removable || r.bus_type == Some(12)),
+                key: format!("{:?} {:?} {:?}", r.unique_id, r.serial_number, r.size),
                 friendly_name: r.friendly_name.and_then(|s| clean(&s)),
                 media_type: named(r.media_type, &[(3, "HDD"), (4, "SSD"), (5, "SCM")]),
                 bus_type: named(
                     r.bus_type,
-                    &[(3, "ATA"), (8, "RAID"), (10, "SAS"), (11, "SATA"), (12, "SD"), (13, "MMC"), (17, "NVMe"), (19, "UFS")],
+                    &[(3, "ATA"), (7, "USB"), (8, "RAID"), (10, "SAS"), (11, "SATA"), (12, "SD"), (13, "MMC"), (17, "NVMe"), (19, "UFS")],
                 ),
                 size: r.size,
                 health_status: named(r.health_status, &[(0, "Healthy"), (1, "Warning"), (2, "Unhealthy")]),
@@ -48,12 +55,12 @@ pub fn read() -> Res<Disks> {
                 // ‏u32::MAX: مش معروف
                 spindle_speed: r.spindle_speed.filter(|s| *s != u32::MAX).map(u64::from),
                 firmware_version: r.firmware_version.and_then(|s| clean(&s)),
-                health: index.map_or(Health::Unsupported, health),
+                health: index.filter(|_| !card.removable).map_or(Health::Unsupported, health),
                 index,
             }
         })
         .collect();
-    disks.sort_by_key(|d| d.index);
+    disks.sort_by_key(|d| (d.external, d.index));
     Ok(Disks { volumes: volumes(&disks)?, disks })
 }
 
@@ -72,7 +79,7 @@ fn volumes(disks: &[Disk]) -> Res<Vec<Volume>> {
         free_space: Option<u64>,
     }
     let rows: Vec<Row> =
-        Wmi::cimv2()?.all("SELECT DeviceID, FileSystem, Size, FreeSpace FROM Win32_LogicalDisk WHERE DriveType = 3")?;
+        Wmi::cimv2()?.all("SELECT DeviceID, FileSystem, Size, FreeSpace FROM Win32_LogicalDisk WHERE DriveType = 2 OR DriveType = 3")?;
     Ok(rows
         .into_iter()
         .map(|r| Volume {
@@ -82,8 +89,8 @@ fn volumes(disks: &[Disk]) -> Res<Vec<Volume>> {
             size: r.size,
             free_space: r.free_space,
         })
-        // قسم على هارد خارجي
-        .filter(|v| v.disk.is_none_or(|n| disks.iter().any(|d| d.index == Some(n))))
+        // قارئ كروت فاضي بيطلع حرف بدون هارد ولا حجم
+        .filter(|v| v.disk.map_or(v.size.is_some(), |n| disks.iter().any(|d| d.index == Some(n))))
         .collect())
 }
 
@@ -139,6 +146,17 @@ fn words(list: &[u32]) -> Vec<u8> {
 struct Card {
     model: String,
     usb: bool,
+    /// فلاشة: بتقول عن حالها إنها بتنشال
+    removable: bool,
+}
+
+fn described(index: u32) -> Option<Card> {
+    open(&format!(r"\\.\PhysicalDrive{index}"), 0).ok().map(|h| card(&h))
+}
+
+/// بيتغيّر لما ينشبك هارد أو فلاشة أو ينفصل
+pub fn signature() -> Vec<u16> {
+    crate::ports::interfaces(&GUID_DEVINTERFACE_DISK).unwrap_or_default()
 }
 
 fn card(h: &Owned<HANDLE>) -> Card {
@@ -152,7 +170,7 @@ fn card(h: &Owned<HANDLE>) -> Card {
         0 => String::new(),
         at => out[at.min(out.len())..].iter().take_while(|b| **b != 0).map(|b| *b as char).collect(),
     };
-    Card { model: format!("{} {}", name(12).trim(), name(16).trim()).trim().into(), usb: word(&out, 28) == BusTypeUsb.0 as usize }
+    Card { model: format!("{} {}", name(12).trim(), name(16).trim()).trim().into(), usb: word(&out, 28) == BusTypeUsb.0 as usize, removable: out[10] != 0 }
 }
 
 /// أمر ATA بيرجّع قطاع واحد. قراءة بس: كل الأوامر اللي منبعتها مكتوبة تحت

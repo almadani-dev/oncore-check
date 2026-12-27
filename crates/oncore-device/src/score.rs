@@ -45,6 +45,8 @@ pub enum Reason {
     SurfaceErrors(u64),
     /// بطّل يرد وهو عم ينقرأ
     SurfaceSilent,
+    /// الفلاشات ما إلها سجل صحة
+    FlashHasNoHealth,
     /// صحة الهارد بالمية
     HealthPct(u8),
     /// سطر من سجله، كم مشكلة، وكم نزّلت الصحة
@@ -188,6 +190,8 @@ fn disk(d: &DiskRun) -> Score {
     let mut life = None;
     match &d.health {
         Health::Ready(h) => {
+            // علبة USB ما بتقول شو جوّاها، والسجل بيقول
+            let spins = d.kind == DiskKind::Hdd || h.spins();
             let percent = h.percent();
             life = Some(percent.unwrap_or(100));
             if let Some(p) = percent.filter(|p| Some(*p) != h.life_left_pct) {
@@ -199,10 +203,10 @@ fn disk(d: &DiskRun) -> Score {
             match (h.life_left_pct, h.power_on_hours) {
                 (Some(p), _) => limit(100, Reason::LifeLeft(p)),
                 // الهارد اللي بيلف ما إله عمر بالكتابة، بس بيتعب مع السنين
-                (None, Some(hours)) if d.kind == DiskKind::Hdd && hours >= 20_000 => {
+                (None, Some(hours)) if spins && hours >= 20_000 => {
                     limit(if hours >= 40_000 { UNSURE } else { 90 }, Reason::Worked(hours));
                 }
-                (None, _) if d.kind == DiskKind::Hdd => {}
+                (None, _) if spins => {}
                 (None, _) => limit(UNSURE, Reason::LifeUnknown),
             }
             for w in &h.warnings {
@@ -212,6 +216,12 @@ fn disk(d: &DiskRun) -> Score {
             if let Some(n) = h.media_errors.filter(|n| *n > 0) {
                 limit(60, Reason::MediaErrors(n));
             }
+        }
+        _ if d.flash => {
+            // قراءة نضيفة هي كل اللي بنقدر نعرفه: عيّنات بس ما بتعطي العلامة الكاملة
+            let whole = d.surface.as_ref().is_some_and(|s| s.ended == Ended::Complete);
+            life = (whole || d.scan.is_some()).then_some(100);
+            limit(if whole { 100 } else { 90 }, Reason::FlashHasNoHealth);
         }
         other => limit(100, Reason::HealthUnread(other.clone())),
     }
@@ -248,7 +258,7 @@ fn disk(d: &DiskRun) -> Score {
         DiskKind::Nvme => Some(1500.0),
         DiskKind::Sata => Some(400.0),
         DiskKind::Hdd => Some(80.0),
-        DiskKind::Other => None,
+        DiskKind::Other => d.flash.then_some(20.0),
     };
     if let Some(mbps) = d.read_mbps {
         match normal.filter(|n| mbps < n / 2.0) {
@@ -510,6 +520,29 @@ mod tests {
         let part = score(&with(of(0, Ended::Stopped), None));
         assert_eq!((part.points, part.reasons.contains(&Reason::SurfacePartial(50.0))), (Some(97), true));
         assert_eq!(points(with(of(0, Ended::Complete), Some(Health::Unsupported))), None, "قراءة نضيفة مش صحة");
+    }
+
+    #[test]
+    fn a_stick_is_judged_by_reading_only() {
+        let stick = |mbps, errors, whole: Option<Ended>| {
+            disk(None, |d, _| {
+                (d.kind, d.flash, d.read_mbps, d.health) = (DiskKind::Other, true, Some(mbps), Health::Unsupported);
+                d.scan.as_mut().unwrap().errors = errors;
+                d.surface = whole.map(|ended| Surface { total: 9, read: 9, ended, ..Default::default() });
+            })
+        };
+        for (m, want) in [
+            (stick(90.0, 0, None), 90),
+            (stick(90.0, 0, Some(Ended::Complete)), 100),
+            (stick(90.0, 0, Some(Ended::Stopped)), 90),
+            (stick(5.0, 0, None), 70),
+            (stick(90.0, 2, None), 30),
+        ] {
+            assert_eq!(points(m.clone()), Some(want), "{m:?}");
+        }
+        assert!(score(&stick(90.0, 0, None)).reasons.contains(&Reason::FlashHasNoHealth));
+        let untouched = disk(None, |d, _| (d.flash, d.scan, d.read_mbps, d.health) = (true, None, None, Health::Unsupported));
+        assert_eq!(points(untouched), None);
     }
 
     #[test]

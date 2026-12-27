@@ -3,7 +3,7 @@ use crate::{from_wide, text, Res};
 use oncore_device::usb::Usb;
 use std::fs::{File, OpenOptions};
 use std::os::windows::io::AsRawHandle;
-use windows::core::PCWSTR;
+use windows::core::{GUID, PCWSTR};
 use windows::Win32::Devices::{DeviceAndDriverInstallation::*, Properties::*, Usb::*};
 use windows::Win32::Foundation::{DEVPROPKEY, HANDLE};
 use windows::Win32::System::IO::DeviceIoControl;
@@ -20,23 +20,29 @@ pub fn read() -> Res<Vec<Usb>> {
 }
 
 fn hubs() -> Res<Vec<Vec<u16>>> {
+    let names = interfaces(&GUID_DEVINTERFACE_USB_HUB)?;
+    Ok(names.split(|c| *c == 0).filter(|n| !n.is_empty()).map(|n| [n, &[0]].concat()).collect())
+}
+
+/// أسماء كل القطع المشبوكة من هالنوع، وبين كل اسمين صفر
+pub(crate) fn interfaces(kind: &GUID) -> Res<Vec<u16>> {
     let mut size = 0;
     unsafe {
         let list = |r: CONFIGRET| if r == CR_SUCCESS { Ok(()) } else { Err(format!("CM {}", r.0)) };
         list(CM_Get_Device_Interface_List_SizeW(
             &mut size,
-            &GUID_DEVINTERFACE_USB_HUB,
+            kind,
             PCWSTR::null(),
             CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
         ))?;
         let mut names = vec![0u16; size as usize];
         list(CM_Get_Device_Interface_ListW(
-            &GUID_DEVINTERFACE_USB_HUB,
+            kind,
             PCWSTR::null(),
             &mut names,
             CM_GET_DEVICE_INTERFACE_LIST_PRESENT,
         ))?;
-        Ok(names.split(|c| *c == 0).filter(|n| !n.is_empty()).map(|n| [n, &[0]].concat()).collect())
+        Ok(names)
     }
 }
 

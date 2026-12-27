@@ -73,17 +73,19 @@ pub fn list(s: &Snapshot) -> Vec<Card> {
             _ => vec![card(0)],
         }
     }
-    let disks = match &s.disks {
-        Section::Ready(d) => (0..d.disks.len()).map(Card::Disk).collect(),
+    let drives = |external: bool| match &s.disks {
+        Section::Ready(d) => (0..d.disks.len()).filter(|i| d.disks[*i].external == external).map(Card::Disk).collect(),
+        _ if external => vec![],
         _ => vec![Card::Disk(0)],
     };
     [
         vec![Card::Cpu, Card::Ram],
-        disks,
+        drives(false),
         vec![Card::Battery],
         many(&s.gpus, Card::Gpu),
         vec![Card::Net],
         many(&s.monitors, Card::Screen),
+        drives(true),
         vec![Card::Others, Card::Machine],
     ]
     .concat()
@@ -102,7 +104,7 @@ impl Card {
         match self {
             Self::Cpu => s.cpu.ready()?.first().map(|_| PartId::Cpu),
             Self::Ram => s.ram.ready().map(|_| PartId::Ram),
-            Self::Disk(i) => s.disks.ready()?.disks.get(i)?.index.map(PartId::Disk),
+            Self::Disk(i) => s.disks.ready()?.disks.get(i)?.part(),
             Self::Battery => s.battery.ready()?.as_ref().map(|_| PartId::Battery),
             Self::Gpu(i) => s.gpus.ready()?.get(i)?.name.clone().map(PartId::Gpu),
             Self::Screen(i) => s.monitors.ready()?.get(i).map(Monitor::part),
@@ -173,7 +175,7 @@ impl Card {
         let (icon, title) = match self {
             Self::Cpu => (icons::CPU, T.cpu.into()),
             Self::Ram => (icons::RAM, T.ram.into()),
-            Self::Disk(_) => (icons::DISK, T.disk.into()),
+            Self::Disk(_) => disk_title(s, i),
             Self::Battery => (icons::BATTERY, T.battery.into()),
             Self::Gpu(_) => (icons::GPU, gpu_title(s, i)),
             Self::Net if net(s).is_some_and(|n| !n.is_wifi()) => (icons::LAN, T.lan.into()),
@@ -343,6 +345,14 @@ pub fn net_live<'a>(l: &'a Live, s: &Snapshot) -> Option<&'a NetLive> {
     l.net.iter().find(|n| clean(&n.name).as_deref() == Some(name))
 }
 
+fn disk_title(s: &Snapshot, i: usize) -> (&'static str, String) {
+    match s.disks.ready().and_then(|d| d.disks.get(i)) {
+        Some(d) if d.flash => (icons::STICK, T.flash.into()),
+        Some(d) if d.external => (icons::DISK_OUT, T.disk_out.into()),
+        _ => (icons::DISK, T.disk.into()),
+    }
+}
+
 fn gpu_title(s: &Snapshot, i: usize) -> String {
     let name = s.gpus.ready().and_then(|g| g.get(i)?.name.clone()).unwrap_or_default().to_ascii_uppercase();
     ["NVIDIA", "AMD", "Intel"]
@@ -390,6 +400,7 @@ pub fn mbps(bps: f64) -> String {
 pub fn disk_kind(d: &Disk) -> Option<String> {
     match (d.bus_type.as_deref(), d.media_type.as_deref()) {
         (Some("NVMe"), _) => Some("SSD NVMe".into()),
+        (Some(bus), _) if d.external => Some(bus.into()),
         (Some(bus), Some(media)) => Some(format!("{media} {bus}")),
         (bus, media) => bus.or(media).map(Into::into),
     }
@@ -416,6 +427,7 @@ pub fn disk_status(d: &Disk) -> (Tone, String) {
             Some(p) => (crate::disk::meaning(h).0, fill(T.health_pct, &[&format!("{p}%")])),
             None => (Tone::Quiet, T.disk_ok.into()),
         },
+        _ if d.flash => (Tone::Quiet, T.flash_no_health.into()),
         (Health::NeedsAdmin, _) => (Tone::Quiet, T.health_needs_admin.into()),
         (_, Some("Healthy")) => (Tone::Quiet, T.disk_ok_windows.into()),
         _ => (Tone::Quiet, T.health_unsupported.into()),

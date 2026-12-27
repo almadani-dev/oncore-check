@@ -166,7 +166,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface"] } else { &["real"] };
+    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface", "drive"] } else { &["real"] };
     let wanted = |page: &str| only.is_empty() || only.contains(&page);
     for page in pages.iter().filter(|p| wanted(p)) {
         // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
@@ -183,6 +183,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
             "cpu" => ("card-Cpu", ".mark"),
             "disk" => ("card-Disk-0-", ".scan-card"),
             "surface" => ("card-Disk-0-", ".scan-card"),
+            "drive" => ("card-Disk-1-", ".log"),
             _ => ("", "main"),
         };
         p.eval(LEAVE)?;

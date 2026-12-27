@@ -1,5 +1,5 @@
 //! القراءات الحية، مرة بالثانية.
-use crate::{from_wide, screens, specs};
+use crate::{disks, from_wide, screens, specs};
 use kamwatt_core::sensors::Sampler;
 use oncore_device::{counters, model::*};
 use std::collections::BTreeMap;
@@ -106,6 +106,7 @@ pub struct LiveReader {
     adapters: Vec<(u64, String)>,
     net: BTreeMap<u32, (Instant, u64, u64)>,
     screens: Vec<(u32, i32, u32, u32, u32, u32)>,
+    drives: Vec<u16>,
 }
 
 // المؤشرات بتنستعمل من ورا قفل واحد
@@ -125,7 +126,14 @@ impl LiveReader {
             adapters: adapters(),
             net: BTreeMap::new(),
             screens: screens::signature(),
+            drives: disks::signature(),
         }
+    }
+
+    /// انشبك هارد أو فلاشة، أو انفصل، من آخر سؤال
+    pub fn drives_changed(&mut self) -> bool {
+        let now = disks::signature();
+        now != std::mem::replace(&mut self.drives, now.clone())
     }
 
     /// انشبكت شاشة، أو انفصلت، أو تغيّرت دقتها من آخر سؤال

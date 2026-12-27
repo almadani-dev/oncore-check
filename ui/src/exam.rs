@@ -34,7 +34,10 @@ pub fn name(part: &PartId, s: &Snapshot) -> String {
 }
 
 pub fn clock(secs: u64) -> String {
-    ltr(format!("{}:{:02}", secs / 60, secs % 60))
+    ltr(match secs / 3600 {
+        0 => format!("{}:{:02}", secs / 60, secs % 60),
+        h => format!("{h}:{:02}:{:02}", secs / 60 % 60, secs % 60),
+    })
 }
 
 fn percent(v: f64) -> String {
@@ -101,6 +104,7 @@ pub fn reason(r: &Reason) -> (Tone, String) {
         Reason::SteadyLow(v) => (Warn, fill(T.why_steady_low, &[&percent(*v)])),
         Reason::Collapsed(v) => (Warn, fill(T.why_collapsed, &[&percent(*v)])),
         Reason::NotScanned => (Warn, T.why_not_scanned.into()),
+        Reason::FlashHasNoHealth => (Quiet, T.why_flash.into()),
         Reason::SurfaceClean(b) => (Good, fill(T.why_surface_clean, &[&decimal(*b)])),
         Reason::SurfacePartial(p) => (Quiet, fill(T.why_surface_partial, &[&ltr(format!("{p:.0}%"))])),
         Reason::SurfaceErrors(n) => (Bad, fill(T.why_surface_errors, &[&places(*n)])),

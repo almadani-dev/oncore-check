@@ -112,7 +112,7 @@ mod tests {
             }
         }
         fn measure(&self, step: &[PartId], _: Duration) -> Vec<(PartId, Outcome)> {
-            assert_eq!(self.exam.borrow().running, Some(Running { parts: step.to_vec(), prompt: None }));
+            assert_eq!(self.exam.borrow().running, Some(Running { parts: step.to_vec(), prompt: None, job: None }));
             let unplugged = self.power().0 == Some(false);
             self.log.borrow_mut().extend(step.iter().map(|p| format!("{p:?}")));
             let measured = Measured::Battery(BatteryRun { secs: unplugged as u8 as f64, ..Default::default() });

@@ -2,7 +2,7 @@
 use crate::{
     exam::{Exam, PartId},
     facts::clean,
-    model::{Monitor, Section, Snapshot},
+    model::{Disks, Monitor, Section, Snapshot},
     score,
 };
 use serde::{Deserialize, Serialize};
@@ -14,13 +14,24 @@ pub enum About {
     Machine,
     /// شاشة خارجية لحالها، بموديلها
     Monitor(String),
+    /// هارد خارجي أو فلاشة، برقمها وقت الحفظ
+    Drive(u32),
 }
 
 impl About {
+    /// مين صاحب هالعلامة
+    pub fn of(part: &PartId) -> Self {
+        match part {
+            PartId::Monitor(m) => Self::Monitor(m.clone()),
+            PartId::Drive(i) => Self::Drive(*i),
+            _ => Self::Machine,
+        }
+    }
+
     /// لسا قدامنا؟ شاشة انفصلت ممكن اللي بعدها من نفس الموديل، بس هي شاشة ثانية
     pub fn plugged(&self, monitors: &[Monitor]) -> bool {
         match self {
-            About::Machine => true,
+            About::Machine | About::Drive(_) => true,
             About::Monitor(model) => monitors.iter().any(|m| matches!(m.part(), PartId::Monitor(n) if n == *model)),
         }
     }
@@ -63,22 +74,36 @@ pub struct Pair {
 }
 
 impl Record {
-    /// فاضي إذا الشاشة المطلوبة مش مشبوكة
+    /// فاضي إذا الشاشة أو الهارد المطلوب مش مشبوك
     pub fn of(s: &Snapshot, about: About, note: &str, saved: String, version: &str) -> Option<Self> {
+        let only = |part: &PartId| Exam {
+            results: s.exam.results.iter().filter(|(p, _)| p == part).cloned().collect(),
+            ..Default::default()
+        };
         let mut snapshot = match &about {
             About::Machine => {
                 let mut s = s.clone();
-                s.exam.results.retain(|(p, _)| !matches!(p, PartId::Monitor(_)));
+                s.exam.results.retain(|(p, _)| !p.outside());
+                if let Section::Ready(d) = &mut s.disks {
+                    d.volumes.retain(|v| !d.disks.iter().any(|d| d.external && d.index == v.disk));
+                    d.disks.retain(|d| !d.external);
+                }
                 if let Section::Ready(m) = &mut s.monitors {
                     m.retain(|m| m.internal());
                 }
                 s
             }
+            About::Drive(i) => {
+                let (part, all) = (PartId::Drive(*i), s.disks.ready()?);
+                let disk = all.disks.iter().find(|d| d.part().as_ref() == Some(&part))?.clone();
+                let volumes = all.volumes.iter().filter(|v| v.disk == Some(*i)).cloned().collect();
+                let disks = Section::Ready(Disks { disks: vec![disk], volumes });
+                Snapshot { demo: s.demo, disks, exam: only(&part), ..Default::default() }
+            }
             About::Monitor(model) => {
                 let part = PartId::Monitor(model.clone());
                 let monitor = s.monitors.ready()?.iter().find(|m| m.part() == part)?.clone();
-                let results = s.exam.results.iter().filter(|(p, _)| *p == part).cloned().collect();
-                Snapshot { demo: s.demo, monitors: Section::Ready(vec![monitor]), exam: Exam { results, ..Default::default() }, ..Default::default() }
+                Snapshot { demo: s.demo, monitors: Section::Ready(vec![monitor]), exam: only(&part), ..Default::default() }
             }
         };
         (snapshot.exam.running, snapshot.exam.notice) = (None, None);
@@ -142,7 +167,7 @@ mod tests {
         m.bios.serial = Some("5CD1234XYZ".into());
         let Ready(m) = &mut s.monitors else { panic!() };
         m.push(external());
-        s.exam.running = Some(crate::exam::Running { parts: vec![], prompt: None });
+        s.exam.running = Some(crate::exam::Running { parts: vec![], prompt: None, job: None });
         for (p, n) in [(Cpu, Some(90)), (Battery, None), (Monitor("DEL A0B1".into()), Some(20))] {
             s.exam.record(p, outcome(n));
         }
@@ -171,6 +196,24 @@ mod tests {
         assert_eq!((r.average(), r.serial(), r.snapshot.exam.results.len()), (Some(20), None, 1));
         assert!(r.snapshot.machine.ready().is_none() && r.snapshot.cpu.ready().is_none());
         assert!(Record::of(&tested(), About::Monitor("x".into()), "", String::new(), "").is_none());
+    }
+
+    #[test]
+    fn an_outside_drive_has_its_own_record() {
+        let mut s = tested();
+        let Ready(d) = &mut s.disks else { panic!() };
+        d.disks.push(crate::model::Disk { index: Some(3), external: true, key: "SERIAL-9".into(), ..Default::default() });
+        d.volumes.push(crate::model::Volume { device_id: Some("E:".into()), disk: Some(3), ..Default::default() });
+        s.exam.record(Drive(3), outcome(Some(20)));
+        let laptop = record(&s, About::Machine);
+        assert_eq!((laptop.average(), laptop.snapshot.disks.ready().unwrap().disks.len()), (Some(90), 1));
+        assert!(laptop.snapshot.disks.ready().unwrap().volumes.iter().all(|v| v.disk != Some(3)));
+        let drive = record(&s, About::of(&Drive(3)));
+        let kept = drive.snapshot.disks.ready().unwrap();
+        assert_eq!((drive.average(), kept.disks.len(), kept.volumes.len()), (Some(20), 1, 1));
+        assert!(drive.snapshot.machine.ready().is_none());
+        assert!(!serde_json::to_string(&drive).unwrap().contains("SERIAL-9"), "الرقم التسلسلي للمقارنة بس");
+        assert!(Record::of(&s, About::Drive(4), "", String::new(), "").is_none());
     }
 
     #[test]

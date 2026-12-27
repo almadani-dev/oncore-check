@@ -94,7 +94,11 @@ fn Paper(r: Record) -> impl IntoView {
     view! {
         <article class="report">
             <header>
-                <div><h1>{if machine { T.report } else { T.report_screen }}</h1><p class="n">{title(&r)}</p></div>
+                <div><h1>{match r.about {
+                    About::Machine => T.report,
+                    About::Monitor(_) => T.report_screen,
+                    About::Drive(_) => T.report_drive,
+                }}</h1><p class="n">{title(&r)}</p></div>
                 <img src="brand/oncore-light.png" alt="OnCore+" width="480" height="189"/>
             </header>
             {s.demo.then(|| view! { <p class="fake">{T.demo}</p> })}

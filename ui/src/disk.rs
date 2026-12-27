@@ -28,6 +28,8 @@ fn doing(card: Card, s: &Snapshot, job: Job) -> bool {
 /// كلمة لصحة الهارد، وشو تعمل
 pub fn meaning(h: &DiskHealth) -> (Tone, &'static str) {
     match h.percent().map(word) {
+        // 91% ومعها قطاعات خربانة مش «ما في داعي تعمل إشي»
+        Some(Word::Good) if !h.losses().is_empty() => (Tone::Warn, T.health_watch),
         Some(Word::Good) => (Tone::Good, T.health_fine),
         Some(Word::Watch) => (Tone::Warn, T.health_watch),
         Some(Word::Bad) => (Tone::Bad, T.health_bad),

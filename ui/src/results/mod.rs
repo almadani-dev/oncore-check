@@ -116,6 +116,11 @@ pub fn open_file(name: Option<String>) {
 pub fn SaveCard(app: App, about: About) -> impl IntoView {
     let said = Said::new();
     let machine = about == About::Machine;
+    let why = match about {
+        About::Machine => T.result_why,
+        About::Monitor(_) => T.result_screen_why,
+        About::Drive(_) => T.result_drive_why,
+    };
     let ready = Memo::new(move |_| app.snap.with(|s| s.settled() && s.exam.running.is_none()));
     let off = move || !ready.get() || said.busy();
     let about = StoredValue::new(about);
@@ -142,7 +147,7 @@ pub fn SaveCard(app: App, about: About) -> impl IntoView {
         <section class="card results" aria-label=T.result>
             <div class="say">
                 <b>{T.result}</b>
-                <p class="soft">{if machine { T.result_why } else { T.result_screen_why }}</p>
+                <p class="soft">{why}</p>
             </div>
             <label class="field">
                 <span>{T.note}</span>
@@ -166,7 +171,7 @@ pub fn tip(a: &Advice, s: &Snapshot) -> (Tone, String) {
     match a {
         Advice::Fix(part) => {
             let what = match part {
-                Disk(_) => T.fix_disk,
+                Disk(_) | Drive(_) => T.fix_disk,
                 Ram => T.fix_ram,
                 Cpu | Gpu(_) => T.fix_heat,
                 Battery => T.fix_battery,
@@ -209,11 +214,12 @@ pub fn Tips(tips: Vec<(Tone, String)>) -> impl IntoView {
     }
 }
 
-/// اسم اللي انفحص: الجهاز أو الشاشة
+/// اسم اللي انفحص: الجهاز، أو شاشة، أو هارد
 pub fn title(r: &Record) -> String {
     let s = &r.snapshot;
     match &r.about {
         About::Machine => s.machine.ready().and_then(|m| m.system.title()).map_or_else(|| T.unknown.into(), ltr),
+        About::Drive(_) => s.disks.ready().and_then(|d| d.disks.first()?.friendly_name.clone()).map_or_else(|| T.unknown.into(), ltr),
         About::Monitor(_) => s.monitors.ready().and_then(|m| m.first()).map_or_else(|| T.unknown.into(), crate::cards::screen_name),
     }
 }
@@ -234,8 +240,12 @@ pub fn specs(r: &Record) -> Vec<(Card, String, String)> {
         .into_iter()
         .filter(|c| match c {
             Card::Machine | Card::Others => false,
-            // تقرير الشاشة ما فيه إشي عن اللابتوب
-            c => r.about == About::Machine || matches!(c, Card::Screen(_)),
+            // تقرير الشاشة أو الهارد الخارجي ما فيه إشي عن اللابتوب
+            c => match r.about {
+                About::Machine => true,
+                About::Monitor(_) => matches!(c, Card::Screen(_)),
+                About::Drive(_) => matches!(c, Card::Disk(_)),
+            },
         })
         .map(|c| {
             let f = c.face(s, None);
@@ -277,7 +287,7 @@ pub fn CloseQuestion(app: App) -> impl IntoView {
         let mut all: Vec<About> = vec![];
         app.snap.with_untracked(|s| {
             for (p, _) in &s.exam.results {
-                let about = if let PartId::Monitor(m) = p { About::Monitor(m.clone()) } else { About::Machine };
+                let about = About::of(p);
                 if !all.contains(&about) {
                     all.push(about);
                 }

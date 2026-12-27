@@ -58,7 +58,7 @@ impl DiskHealth {
     }
 
     /// في سطور ما بتطلع إلا بهارد بيلف: وقت الإقلاع، والوصول للمكان
-    fn spins(&self) -> bool {
+    pub fn spins(&self) -> bool {
         self.attributes.iter().any(|a| matches!(a.id, 3 | 7 | 8 | 10))
     }
 
