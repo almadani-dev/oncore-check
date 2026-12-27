@@ -136,7 +136,8 @@ fn file(p: &mut Page, button: &str) -> Res {
 
 /// نافذة فحص الشاشة: بتفتح لحالها، بتغطّي الشاشة كلها، وبتتسكّر بـ Esc
 fn screen_test(p: &mut Page, dir: &Path) -> Res {
-    p.eval("document.querySelector('.part .ghost')?.click()")?;
+    p.click("tab-check")?;
+    p.eval(LEAVE)?;
     p.wait("الرجوع", "!!document.getElementById('hand-Panel')")?;
     p.click("hand-Panel")?;
     p.wait("صفحة الشاشة", "!!document.getElementById('open-screen')")?;
