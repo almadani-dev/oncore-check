@@ -2,7 +2,7 @@
 use super::Ctl;
 use crate::{from_wide, text, Res};
 use oncore_device::{exam::{steady, GpuRun}, facts::clean};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::core::{s, Interface};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{Fxc::D3DCompile, D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
@@ -16,6 +16,7 @@ const FLOP_PER_ROUND: f64 = (THREADS * 8 * 4 * 4 * 2) as f64;
 /// دفعات قصيرة: ويندوز بيقطع الكرت إذا علّق ثانيتين، والشاشة بتضل ترسم
 const BATCH_SECS: f64 = 0.015;
 const MAX_ROUNDS: u32 = 1 << 20;
+const WARM_UP: Duration = Duration::from_secs(2);
 
 struct Card {
     device: ID3D11Device,
@@ -118,17 +119,18 @@ pub fn run(ctl: &Ctl, name: &str, on_battery: bool) -> Res<GpuRun> {
     let card = Card::open(name)?;
     let mut run = GpuRun { on_battery, ..Default::default() };
     let (mut rounds, mut now, mut first) = (4u32, vec![], vec![]);
-    // أول إشي كم شغل بتساع الدفعة
+    // أول إشي كم شغل بتساع الدفعة. الكرت بيصحى على مهله، والدفعة اللي بتنختار وهو نايم بتتركه فاضي
     while !ctl.over() {
         let at = Instant::now();
         if card.batch(rounds, &mut now).is_err() {
             run.lost = true;
             return Ok(run);
         }
-        if at.elapsed().as_secs_f64() >= BATCH_SECS || rounds >= MAX_ROUNDS {
+        let full = at.elapsed().as_secs_f64() >= BATCH_SECS || rounds >= MAX_ROUNDS;
+        if full && start.elapsed() > WARM_UP {
             break;
         }
-        rounds *= 2;
+        rounds *= if full { 1 } else { 2 };
     }
     let (mut rates, mut done, mut since) = (vec![], 0u32, Instant::now());
     while !ctl.over() {

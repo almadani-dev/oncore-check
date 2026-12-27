@@ -42,6 +42,8 @@ pub struct CpuRun {
     pub vs_base: Option<f64>,
     /// ومن أعلى سرعة وصلها
     pub vs_peak: Option<f64>,
+    /// أوطى 10 ثواني، من أعلى سرعة وصلها. عدّاد ويندوز فوق ما بيشوف كل هبوط
+    pub worst: Option<f64>,
     pub points: u32,
     pub on_battery: bool,
 }
@@ -166,10 +168,22 @@ fn mean(v: &[f64]) -> f64 {
     v.iter().sum::<f64>() / v.len() as f64
 }
 
-/// آخر ثلث من أعلى 3 ثواني ورا بعض. ثانية وحدة ممكن تكون صدفة
-pub fn steady(rates: &[f64]) -> Option<f64> {
+/// أعلى 3 ثواني ورا بعض. ثانية وحدة ممكن تكون صدفة
+fn best(rates: &[f64]) -> Option<f64> {
     let best = rates.windows(3).map(mean).fold(0.0, f64::max);
-    last_third(rates).filter(|_| rates.len() >= 6 && best > 0.0).map(|end| end / best)
+    (rates.len() >= 6 && best > 0.0).then_some(best)
+}
+
+/// آخر ثلث من أعلى سرعة
+pub fn steady(rates: &[f64]) -> Option<f64> {
+    Some(last_third(rates)? / best(rates)?)
+}
+
+/// أوطى 10 ثواني ورا بعض من أعلى سرعة، وين ما كانوا: في لابتوبات بتوقع وبترجع
+pub fn worst(rates: &[f64]) -> Option<f64> {
+    let best = best(rates)?;
+    let low = rates.windows((rates.len() / 3).clamp(3, 10)).map(mean).fold(f64::INFINITY, f64::min);
+    Some(low / best)
 }
 
 /// أكبر نزول خلال `window` قراءة ورا بعض
@@ -292,6 +306,19 @@ mod tests {
     use super::*;
     use crate::model::Disk as Row;
     use PartId::*;
+
+    #[test]
+    fn the_worst_stretch_counts_wherever_it_is() {
+        let run = |a: f64, n, b: f64, m, c: f64, k| [vec![a; n], vec![b; m], vec![c; k]].concat();
+        // نفس اللابتوب مرتين: مرة وقع بالآخر، ومرة بالأول ورجع
+        for v in [run(59.0, 15, 17.0, 45, 17.0, 0), run(17.0, 15, 59.0, 40, 59.0, 5)] {
+            assert_eq!(worst(&v).map(|w| (w * 100.0).round()), Some(29.0));
+        }
+        // ثانية وحدة مشغولة مش هبوط
+        assert!(worst(&run(50.0, 20, 5.0, 1, 50.0, 39)).unwrap() > 0.9);
+        assert_eq!(worst(&[50.0; 60]), Some(1.0));
+        assert_eq!((worst(&[50.0; 5]), worst(&[0.0; 30])), (None, None));
+    }
 
     fn secs(minutes: u32, parts: &[PartId]) -> Vec<(Vec<PartId>, u64)> {
         plan(minutes, parts).into_iter().map(|(p, d)| (p, d.as_secs())).collect()

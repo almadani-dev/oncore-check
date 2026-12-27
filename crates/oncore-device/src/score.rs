@@ -36,6 +36,10 @@ pub enum Reason {
     ScanSlow(u64),
     ReadSpeed(f64),
     ReadSlow { mbps: f64, normal: f64 },
+    /// الصحة معروفة، والسطح ما انقرأ (المدير انرفض)
+    NotScanned,
+    /// ساعات تشغيل كثيرة لهارد بيلف
+    Worked(u64),
     MemoryTested { tested: u64, total: u64, passes: u32 },
     MemoryErrors(u64),
     /// نسبة من السرعة الأساسية
@@ -44,6 +48,8 @@ pub enum Reason {
     /// نسبة من أعلى سرعة وصلها
     Steady(f64),
     SteadyLow(f64),
+    /// وقع لفترة تحت نص أعلى سرعة بكثير
+    Collapsed(f64),
     WrongAnswers(u64),
     DriverLost,
     RepeatOnCharger,
@@ -96,6 +102,10 @@ pub struct Score {
 
 /// أقل علامة لإشي فيه مشكلة مؤكدة
 const BROKEN: u8 = 10;
+/// أعلى علامة لإشي ما بنقدر نقول عنه «سليم»
+const UNSURE: u8 = 79;
+/// من أعلى سرعة. لابتوب رفيع سليم بينزل لحوالي النص بعد أول نص دقيقة
+const COLLAPSE: f64 = 0.45;
 
 /// خط مستقيم بين نقطتين، وبيوقف عند 100 وعند 10
 fn line(v: f64, (low, low_points): (f64, f64), full: f64) -> u8 {
@@ -168,7 +178,15 @@ fn disk(d: &DiskRun) -> Score {
     match &d.health {
         Health::Ready(h) => {
             life = Some(h.life_left_pct.unwrap_or(100));
-            limit(100, h.life_left_pct.map_or(Reason::LifeUnknown, Reason::LifeLeft));
+            match (h.life_left_pct, h.power_on_hours) {
+                (Some(p), _) => limit(100, Reason::LifeLeft(p)),
+                // الهارد اللي بيلف ما إله عمر بالكتابة، بس بيتعب مع السنين
+                (None, Some(hours)) if d.kind == DiskKind::Hdd && hours >= 20_000 => {
+                    limit(if hours >= 40_000 { UNSURE } else { 90 }, Reason::Worked(hours));
+                }
+                (None, _) if d.kind == DiskKind::Hdd => {}
+                (None, _) => limit(UNSURE, Reason::LifeUnknown),
+            }
             for w in &h.warnings {
                 // قطاعات تبدّلت: الهارد صلّح حاله، بس بلّش يتعب
                 limit(if matches!(w, Warning::Reallocated(_)) { 60 } else { 30 }, Reason::DriveWarning(w.clone()));
@@ -190,6 +208,8 @@ fn disk(d: &DiskRun) -> Score {
         if s.slow > 0 {
             limit(100, Reason::ScanSlow(s.slow));
         }
+    } else if life.is_some() {
+        limit(100, Reason::NotScanned);
     }
     let normal = match d.kind {
         DiskKind::Nvme => Some(1500.0),
@@ -241,6 +261,13 @@ fn cpu(c: &CpuRun) -> Score {
         (None, None) => (None, None),
     };
     let mut reasons: Vec<Reason> = reason.into_iter().collect();
+    let mut points = points;
+    if let Some(v) = c.worst.filter(|v| *v <= COLLAPSE) {
+        // «انتبه» مش «خربان»: في لابتوبات رفيعة سليمة بتنزل كثير
+        let cap = (40.0 + (v - 0.2) / (COLLAPSE - 0.2) * (UNSURE as f64 - 40.0)).round().max(40.0) as u8;
+        points = Some(points.map_or(cap, |p| p.min(cap)));
+        reasons.push(Reason::Collapsed(v));
+    }
     let points = if c.errors > 0 {
         reasons.push(Reason::WrongAnswers(c.errors));
         Some(BROKEN)
@@ -416,7 +443,8 @@ mod tests {
     #[test]
     fn disk_score_is_life_left_with_caps() {
         assert_eq!(points(disk(Some(97), |_, _| ())), Some(97));
-        assert_eq!(points(disk(None, |_, _| ())), Some(100));
+        assert_eq!(points(disk(None, |_, _| ())), Some(79), "‏SSD ما بيعطي عمره ما بينقال عنه سليم");
+        assert_eq!(points(disk(None, |d, _| (d.kind, d.read_mbps) = (DiskKind::Hdd, Some(110.0)))), Some(100));
         assert_eq!(points(disk(Some(97), |_, h| h.warnings = vec![Warning::Reliability])), Some(30));
         assert_eq!(points(disk(Some(12), |_, h| h.warnings = vec![Warning::Spare])), Some(12));
         assert_eq!(points(disk(None, |_, h| h.warnings = vec![Warning::Reallocated(8)])), Some(60));
@@ -426,6 +454,21 @@ mod tests {
         assert_eq!(points(disk(Some(97), |d, _| d.read_mbps = Some(700.0))), Some(70));
         assert_eq!(points(disk(Some(97), |d, _| d.read_mbps = Some(800.0))), Some(97));
         assert_eq!(points(disk(Some(97), |d, _| d.scan = None)), Some(97));
+        // المدير انرفض: الصحة معروفة بدونه، والسطح ما انقرأ
+        assert!(score(&disk(Some(97), |d, _| d.scan = None)).reasons.contains(&Reason::NotScanned));
+        assert!(!score(&disk(Some(97), |_, _| ())).reasons.contains(&Reason::NotScanned));
+    }
+
+    #[test]
+    fn an_old_spinning_disk_is_not_like_new() {
+        let old = |hours| disk(None, |d, h| (d.kind, d.read_mbps, h.power_on_hours) = (DiskKind::Hdd, Some(110.0), Some(hours)));
+        for (hours, want) in [(19_999, 100), (20_000, 90), (39_999, 90), (40_000, 79)] {
+            assert_eq!(points(old(hours)), Some(want), "{hours}");
+        }
+        assert!(score(&old(40_000)).reasons.contains(&Reason::Worked(40_000)));
+        assert!(!score(&old(100)).reasons.iter().any(|r| matches!(r, Reason::Worked(_) | Reason::LifeUnknown)));
+        // ‏SSD عمره بالكتابة، مش بالساعات
+        assert_eq!(points(disk(Some(97), |_, h| h.power_on_hours = Some(50_000))), Some(97));
     }
 
     #[test]
@@ -458,13 +501,26 @@ mod tests {
     #[test]
     fn cpu_is_judged_by_its_base_speed() {
         for (base, want) in [(1.4, 100), (0.9, 100), (0.7, 70), (0.5, 40), (0.3, 10), (0.1, 10)] {
-            // النزول عن أعلى سرعة طبيعي وما بيأثر
+            // النزول لنص أعلى سرعة طبيعي بلابتوب رفيع، وما بيأثر
             assert_eq!(points(Measured::Cpu(cpu(Some(base), Some(0.5), false))), Some(want), "{base}");
         }
         assert_eq!(points(Measured::Cpu(cpu(None, Some(0.6), false))), Some(100));
         assert_eq!(points(Measured::Cpu(cpu(None, Some(0.3), false))), Some(40));
         assert_eq!(points(Measured::Cpu(cpu(None, None, false))), None);
         assert_eq!(points(Measured::Cpu(CpuRun { errors: 1, ..cpu(Some(1.2), None, false) })), Some(10));
+    }
+
+    #[test]
+    fn a_collapse_under_load_is_seen_even_at_base_speed() {
+        // ‏HP Victus على الشاحن: العدّاد 89% من الأساسية، والشغل نزل لـ 29% من أعلى سرعة
+        let run = |worst| CpuRun { worst: Some(worst), ..cpu(Some(0.95), Some(0.9), false) };
+        for (worst, want) in [(0.5, 100), (0.45, 79), (0.29, 54), (0.2, 40), (0.05, 40)] {
+            assert_eq!(points(Measured::Cpu(run(worst))), Some(want), "{worst}");
+        }
+        assert!(score(&Measured::Cpu(run(0.29))).reasons.contains(&Reason::Collapsed(0.29)));
+        assert_eq!(points(Measured::Cpu(CpuRun { on_battery: true, ..run(0.29) })), None);
+        // سرعة أساسية أوطى بتضل هي الحكم
+        assert_eq!(points(Measured::Cpu(CpuRun { vs_base: Some(0.3), ..run(0.4) })), Some(10));
     }
 
     #[test]

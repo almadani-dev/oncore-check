@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use windows::Devices::Bluetooth::{Advertisement::*, BluetoothAdapter};
 use windows::Devices::Radios::RadioState;
 use windows::Foundation::TypedEventHandler;
-use windows::Networking::Connectivity::NetworkInformation;
+use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::NetworkManagement::{IpHelper::*, Ndis::IfOperStatusUp};
 use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
@@ -97,7 +97,10 @@ impl Drop for Icmp {
 fn bars() -> Option<u8> {
     com();
     let all = NetworkInformation::GetConnectionProfiles().ok()?;
-    let wifi = all.into_iter().find(|p| p.IsWlanConnectionProfile() == Ok(true) && p.GetSignalBars().is_ok())?;
+    // القائمة فيها كل الشبكات المحفوظة، والمش مشبوكة بتعطي صفر
+    let wifi = all.into_iter().find(|p| {
+        p.IsWlanConnectionProfile() == Ok(true) && p.GetNetworkConnectivityLevel().is_ok_and(|l| l != NetworkConnectivityLevel::None)
+    })?;
     wifi.GetSignalBars().ok()?.Value().ok()
 }
 

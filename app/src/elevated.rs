@@ -6,11 +6,11 @@ use std::collections::hash_map::RandomState;
 use std::fs::{File, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::windows::{fs::OpenOptionsExt, io::FromRawHandle};
+use std::os::windows::{fs::OpenOptionsExt, io::{AsRawHandle, FromRawHandle}};
 use std::time::{Duration, Instant};
 use windows::core::{w, Owned, HSTRING};
 use windows::Win32::Foundation::{ERROR_PIPE_LISTENING, HANDLE, HWND};
-use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND};
+use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
 use windows::Win32::System::{Pipes::*, Threading::GetProcessId};
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 
@@ -85,13 +85,21 @@ pub fn scan(owner: isize, indexes: &[u32], time: Duration, mut each: impl FnMut(
 
 /// بيشغّل نسخة المدير وبيستنّاها تشبك على أنبوب ما حدا غيرها بيعرفه
 fn connect(owner: isize, flag: &str, indexes: &[u32], rest: &str) -> Result<File, String> {
+    // قبل ما نشغّل المدير، ومع FIRST_PIPE_INSTANCE ما حدا بيقدر يسبقنا على الاسم
+    let (name, pipe) = listen()?;
+    let list = indexes.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let helper = start(owner, &format!("{flag} {name} {list}{rest}"))?;
+    accept(pipe, unsafe { GetProcessId(*helper) })
+}
+
+fn listen() -> Result<(String, File), String> {
     let half = || RandomState::new().build_hasher().finish();
     let name = format!("oncore-{:016x}{:016x}", half(), half());
-    // قبل ما نشغّل المدير، ومع FIRST_PIPE_INSTANCE ما حدا بيقدر يسبقنا على الاسم
     let pipe = unsafe {
         CreateNamedPipeW(
             &HSTRING::from(format!(r"\\.\pipe\{name}")),
-            PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            // منقرأ بس. بس ويندوز ما بيخلّينا نغيّر وضع الأنبوب تحت بدون صلاحية كتابة عليه
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
             1,
             0,
@@ -104,9 +112,12 @@ fn connect(owner: isize, flag: &str, indexes: &[u32], rest: &str) -> Result<File
         return Err(windows::core::Error::from_thread().to_string());
     }
     // من هون `File` بيسكّر الأنبوب
-    let file = unsafe { File::from_raw_handle(pipe.0) };
-    let list = indexes.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let helper = start(owner, &format!("{flag} {name} {list}{rest}"))?;
+    Ok((name, unsafe { File::from_raw_handle(pipe.0) }))
+}
+
+/// بيستنّى `helper` بس، وبعدها القراءة بتستنّى الجواب
+fn accept(file: File, helper: u32) -> Result<File, String> {
+    let pipe = HANDLE(file.as_raw_handle());
     let deadline = Instant::now() + CONNECT_LIMIT;
     while let Err(e) = unsafe { ConnectNamedPipe(pipe, None) } {
         // أي جواب غير «لسا بستنّى» يعني حدا شبك
@@ -121,7 +132,7 @@ fn connect(owner: isize, flag: &str, indexes: &[u32], rest: &str) -> Result<File
     let mut client = 0u32;
     unsafe {
         GetNamedPipeClientProcessId(pipe, &mut client).map_err(|e| e.to_string())?;
-        if client != GetProcessId(*helper) {
+        if client != helper {
             return Err("unexpected client".into());
         }
         SetNamedPipeHandleState(pipe, Some(&(PIPE_READMODE_BYTE | PIPE_WAIT)), None, None).map_err(|e| e.to_string())?;
@@ -150,6 +161,30 @@ fn start(owner: isize, arguments: &str) -> Result<Owned<HANDLE>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// نفس طريق نسخة المدير، بدون سؤال ويندوز
+    #[test]
+    fn the_helper_is_heard() {
+        let (name, pipe) = listen().unwrap();
+        let helper = std::thread::spawn(move || {
+            let mut out = answer_to(&name).unwrap();
+            // الجواب بيجي بعد الشبك بشوي، والقراءة لازم تستنّاه
+            std::thread::sleep(Duration::from_millis(300));
+            out.write_all(b"[]").unwrap();
+        });
+        let mut text = String::new();
+        accept(pipe, std::process::id()).unwrap().read_to_string(&mut text).unwrap();
+        assert_eq!(text, "[]");
+        helper.join().unwrap();
+    }
+
+    #[test]
+    fn a_stranger_is_refused() {
+        let (name, pipe) = listen().unwrap();
+        let stranger = answer_to(&name).unwrap();
+        assert!(accept(pipe, std::process::id() + 1).is_err());
+        drop(stranger);
+    }
 
     #[test]
     fn helper_rejects_bad_arguments() {

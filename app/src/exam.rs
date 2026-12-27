@@ -208,9 +208,12 @@ impl Run<'_> {
             let rotating = DiskKind::of(d) == DiskKind::Hdd;
             within(SPEED_LIMIT, move || Ok(speed::disk_mbps(rotating))).ready().copied().flatten()
         });
-        // المستخدم رفض: بتضل هيك، وبتطلع السرعة بدون علامة
-        let mut last: Vec<disk::Scanned> =
-            indexes.iter().map(|i| disk::Scanned { index: *i, health: Health::NeedsAdmin, ..Default::default() }).collect();
+        // المستخدم رفض: بتضل هيك. هارد صحته انقرأت بدون مدير بياخد علامته منها
+        let known = |i: u32| found.disks.iter().find(|d| d.index == Some(i)).map(|d| d.health.clone()).filter(|h| matches!(h, Health::Ready(_)));
+        let mut last: Vec<disk::Scanned> = indexes
+            .iter()
+            .map(|i| disk::Scanned { index: *i, health: known(*i).unwrap_or(Health::NeedsAdmin), ..Default::default() })
+            .collect();
         if !self.stopped() {
             let mut started = false;
             let each = |now: &[disk::Scanned]| {
@@ -219,6 +222,9 @@ impl Run<'_> {
                     self.state.exam.begin(time);
                 }
                 last = now.to_vec();
+                for d in last.iter_mut().filter(|d| !matches!(d.health, Health::Ready(_))) {
+                    d.health = known(d.index).unwrap_or(d.health.clone());
+                }
                 !self.stopped()
             };
             if s.admin {

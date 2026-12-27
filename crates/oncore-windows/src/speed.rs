@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 use windows::core::HSTRING;
 use windows::Win32::Storage::FileSystem::{GetCompressedFileSizeW, FILE_FLAG_NO_BUFFERING, FILE_FLAG_SEQUENTIAL_SCAN};
 
-/// لفات بالثانية تعادل 1000 نقطة. تقدير لحد ما ينقاس Core i7-12700H على الشاحن
-const REF_SINGLE: f64 = 1.6e9;
-const REF_MULTI: f64 = 1.6e10;
+/// لفات بالثانية تعادل 1000 نقطة: أحسن قياس لـ Core i7-12700H على الشاحن (HP Victus، ‏2026-12-27)
+const REF_SINGLE: f64 = 3.5e8;
+const REF_MULTI: f64 = 6.5e9;
 const BLOCK: usize = 1 << 20;
 
 /// نقاط كل الأنوية لحالها، ثانية وحدة

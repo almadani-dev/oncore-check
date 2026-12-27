@@ -1,7 +1,7 @@
 //! كل الأنوية بحساب جوابه معروف، ومعه سرعة المعالج الفعلية من ويندوز.
 use super::{step_aside, Ctl};
 use crate::speed;
-use oncore_device::{exam::{last_third, steady, CpuRun}, kernels::cpu_block};
+use oncore_device::{exam::{last_third, steady, worst, CpuRun}, kernels::cpu_block};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 use windows::core::{w, PCWSTR};
@@ -83,6 +83,7 @@ pub fn run(ctl: &Ctl, on_battery: bool) -> CpuRun {
         errors,
         vs_base: last_third(&speeds),
         vs_peak: steady(&rates),
+        worst: worst(&rates),
         points,
         on_battery,
     }
