@@ -1,6 +1,7 @@
 //! بيقرأ كل قسم بخيط لحاله، وبيجمعهم بـ `Snapshot` اللي بتعرضه الواجهة.
 use crate::{elevated, exam::Control, results::Report};
 use oncore_device::{
+    bench::{self, Bench},
     exam::{same_drive, DiskKind, Outcome, PartId},
     health::{Attribute, DiskHealth, Health, Warning},
     model::*,
@@ -27,6 +28,8 @@ pub struct State {
     ticks: AtomicU32,
     pub exam: Control,
     pub surface: Mutex<Option<Surface>>,
+    /// فحص السرعة لحد هلق، وكم لفّة خلصت
+    pub bench: Mutex<Option<(Bench, u32)>>,
     /// كم نتيجة بالإيد انحفظت
     pub recorded: AtomicU32,
     /// نتائج انحفظت بملف
@@ -101,7 +104,10 @@ impl State {
         let mut live =
             if snapshot.demo { demo_live(self.ticks.fetch_add(1, SeqCst), &snapshot) } else { self.read_live() };
         live.rev = self.rev.load(SeqCst);
-        live.exam = self.exam.progress().map(|p| lock(&self.surface).as_ref().map_or(p, Surface::progress));
+        live.exam = self.exam.progress().map(|p| {
+            let bench = lock(&self.bench).as_ref().map(|b| bench::progress(b.1));
+            bench.or_else(|| lock(&self.surface).as_ref().map(Surface::progress)).unwrap_or(p)
+        });
         live.closing = lock(&self.closing).is_some();
         live
     }

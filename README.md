@@ -23,7 +23,10 @@
 |---|---|
 | **كل القطع من أول ما يفتح** | بطاقة لكل قطعة: المعالج، الرام، الهارد، البطارية، كروت الشاشة، الشبكة، الشاشات، وويندوز |
 | **مراقبة لايف** | رسم آخر دقيقة لكل قطعة، ومعه سحب الكهربا بالواط |
-| **صحة الهارد والبطارية** | العمر الباقي وساعات التشغيل والتحذيرات من الهارد نفسه، وسعة البطارية مقابل الأصلية |
+| **صحة الهارد والبطارية** | نسبة صحة للهارد مع سبب كل نقص، وسجل SMART كامل، وسعة البطارية مقابل الأصلية |
+| **سطح الهارد** | بيقرأ كل الهارد وبيرسم خريطته: وين سريع، وين بطيء، ووين ما انقرأ |
+| **سرعة الهارد** | قراءة وكتابة، ملفات كبيرة وقطع صغيرة، بنفس شروط برامج القياس المعروفة |
+| **هاردات خارجية وفلاشات** | بتطلع لحالها أول ما تنشبك، ولكل وحدة علامة وتقرير لحالها |
 | **هل الجهاز مقفول؟** | مربوط بشركة، مشفّر بـ BitLocker، أو ويندوز مش مفعّل |
 | **الشاشات الخارجية** | بتطلع لحالها أول ما تنشبك: الحجم، سنة الصنع، وإذا شغالة أقل من قدرتها |
 | **قياس سرعة خفيف** | المعالج والرام والهارد، حوالي 6 ثواني |
@@ -43,7 +46,8 @@
 - ما بيبعت شي لأي مكان، وما بدّه حساب. فحص الواي فاي بيحكي مع الراوتر تبعك بس.
 - صوتك وصورتك والأزرار اللي بتكبسها ما بتنحفظ: بتروح أول ما تطلع من الصفحة. والبلوتوث بيعدّ الأجهزة القريبة، بدون أسماء.
 - النتائج بتضل عندك، بمجلد `oncore-check-results` جنب البرنامج (أو بالمستندات إذا المكان مقفول). فيها موديل الجهاز ورقمه التسلسلي، وبتمسحها وقت ما بدك.
-- الهارد قراءة بس: ما بيكتب عليه إلا الملف اللي بتطلب تحفظه، وما بيفتح ملفاتك.
+- ما بيفتح ملفاتك، وفحص الهارد قراءة بس. الكتابة بحالتين: النتيجة اللي بتطلب تحفظها، وفحص السرعة إذا وافقت عليه: ملف مؤقت بينمسح لحاله.
+- الواجهة بتحط ملفات مؤقتة بمجلد ويندوز المؤقت، وبتتنضّف أول ما تفتح البرنامج مرة ثانية.
 - بيطلب موافقة المدير لإشي واحد: قراءة صحة الهارد أول ما يفتح، وفحصه وقت الفحص. إذا قلت لأ، الباقي بيشتغل عادي.
 - ما بيركّب تعريفات ولا برامج على الجهاز.
 - الكود مفتوح، وبتقدر تقرأه كله.
@@ -98,7 +102,10 @@ cargo test --release --workspace --exclude oncore-ui
 
 - A card for every part the moment it opens: CPU, memory, disks, battery, GPUs, network, screens and Windows
 - Live graphs of the last minute, with power draw in watts
-- Disk health as reported by the drive, and battery capacity against its design
+- Disk health as a percentage with a reason for every loss, the full SMART table, and battery capacity against its design
+- A full surface read drawn as a map: fast, slow and unreadable areas
+- A disk speed test, read and write, large files and small blocks, under the same conditions as the well-known tools
+- External drives and USB sticks appear as soon as they are plugged in, each with its own score and report
 - Lock checks: company management, Autopilot, BitLocker, Windows activation
 - External monitors appear as soon as they are plugged in
 - A light speed test of the CPU, memory and system disk
@@ -113,7 +120,7 @@ cargo test --release --workspace --exclude oncore-ui
 
 It is built and checked on Windows with every change, but has not been tried on enough real machines yet.
 
-**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Results stay in an `oncore-check-results` folder next to the app (or in Documents when that place is read-only); they include the model and serial number, and you can delete them at any time. Disks are read-only, and no drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
+**Safe by design:** nothing leaves the computer. The Wi-Fi check talks to your own router only, and sound, picture and typed keys are never saved. Results stay in an `oncore-check-results` folder next to the app (or in Documents when that place is read-only); they include the model and serial number, and you can delete them at any time. Your files are never opened, and testing a disk only reads it. Two things write: the results you ask to save, and the speed test, which asks first and uses a temporary file that Windows removes by itself. The interface keeps temporary files in the Windows temp folder and clears them the next time it opens. No drivers or software are installed. It asks for administrator approval for one thing: reading disk health when it opens, and reading the disk during a test. Everything else works without it.
 
 **Requirements:** Windows 10 or 11, 64-bit. A clean, never-updated Windows 10 may lack Microsoft's [WebView2](https://go.microsoft.com/fwlink/p/?LinkId=2124703); the app tells you if it does.
 

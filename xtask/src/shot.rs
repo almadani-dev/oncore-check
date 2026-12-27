@@ -166,7 +166,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
     let demo = p.eval("!!document.querySelector('.demo')")? == true;
     let mut count = 0;
     // على بيانات تجريبية كل الصور. وعلى الجهاز نفسه وحدة، للتأكد إن القراءة الحقيقية شغالة
-    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface", "drive"] } else { &["real"] };
+    let pages: &[&str] = if demo { &["home", "running", "done", "results", "keyboard", "speakers", "ports", "cpu", "disk", "surface", "drive", "bench", "speed"] } else { &["real"] };
     let wanted = |page: &str| only.is_empty() || only.contains(&page);
     for page in pages.iter().filter(|p| wanted(p)) {
         // الفحص التمثيلي بياخد ربع دقيقة: بيكفي لصوره وهو شغال
@@ -183,12 +183,21 @@ pub fn run(dir: &Path, only: &[&str]) -> Res {
             "cpu" => ("card-Cpu", ".mark"),
             "disk" => ("card-Disk-0-", ".scan-card"),
             "surface" => ("card-Disk-0-", ".scan-card"),
+            "bench" | "speed" => ("card-Disk-0-", ".scan-card"),
             "drive" => ("card-Disk-1-", ".log"),
             _ => ("", "main"),
         };
         p.eval(LEAVE)?;
         p.click(click)?;
         p.wait(page, &format!("!!document.querySelector('{shown}')"))?;
+        if *page == "bench" {
+            p.click("bench")?;
+            p.wait("سؤال الكتابة", "!!document.querySelector('dialog[open] #bench-yes')")?;
+        }
+        if *page == "speed" {
+            p.click("bench-yes")?;
+            p.wait("نتيجة السرعة", "document.querySelector('.bench')?.innerText.includes('…') === false")?;
+        }
         if *page == "surface" {
             p.click("surface")?;
             p.wait("نص السطح", "document.querySelectorAll('.scan-card>.surface .u').length < 330")?;

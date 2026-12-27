@@ -1,5 +1,6 @@
 //! كل اللي منعرفه عن الجهاز: الأنواع والحساب. بدون أي نداء لويندوز، فبينفحص على أي نظام وبتستعمله الواجهة كمان.
 pub mod advice;
+pub mod bench;
 pub mod counters;
 pub mod edid;
 pub mod exam;

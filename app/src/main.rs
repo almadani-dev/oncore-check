@@ -8,6 +8,7 @@ mod results;
 mod runtime;
 
 use oncore_device::{
+    bench::Bench,
     exam::PartId,
     model::{Live, Snapshot},
     surface::Surface,
@@ -68,6 +69,17 @@ fn start_surface(s: Shared, window: WebviewWindow, index: u32) {
     exam::start_surface(s.inner(), owner(&window), index);
 }
 
+/// `agreed`: المستخدم وافق على الكتابة هالمرة
+#[tauri::command(async)]
+fn start_bench(s: Shared, window: WebviewWindow, index: u32, volume: String, size: u64, agreed: bool) {
+    exam::start_bench(s.inner(), owner(&window), index, volume, size, agreed);
+}
+
+#[tauri::command(async)]
+fn bench(s: Shared) -> Option<Bench> {
+    reader::lock(&s.bench).as_ref().map(|b| b.0.clone())
+}
+
 /// خريطة السطح وهو عم ينقرأ. بعدها بتصير جزء من نتيجة الهارد
 #[tauri::command(async)]
 fn surface(s: Shared) -> Option<Surface> {
@@ -126,6 +138,8 @@ fn main() {
             skip_prompt,
             start_surface,
             surface,
+            start_bench,
+            bench,
             save_capture,
             hand::record_hand,
             hand::wifi_test,

@@ -2,7 +2,8 @@
 #![cfg(windows)]
 use oncore_device::health::Health;
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
-use oncore_windows::{disks, live::LiveReader, ports, radio, screens, specs, speed};
+use oncore_device::bench::FILL;
+use oncore_windows::{bench, disks, live::LiveReader, ports, radio, screens, specs, speed};
 use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
     Mutex,
@@ -151,6 +152,27 @@ fn the_whole_surface_is_read_and_stops_when_asked() {
     println!("{} MB, {:?} MB/s, {} slow", map.read >> 20, map.mbps(), map.slow);
     assert!(map.read > 16 << 20 && map.errors == 0 && map.total > map.read);
     assert!(start.elapsed() < Duration::from_secs(4));
+}
+
+#[test]
+fn speed_is_measured_and_the_file_is_gone() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    let left = || {
+        let all = std::fs::read_dir(std::env::temp_dir()).unwrap().flatten();
+        all.filter(|f| f.file_name().to_string_lossy().starts_with("oncore-check-speed-")).count()
+    };
+    let (stop, size, before) = (AtomicBool::new(false), 64 << 20, left());
+    let drive = std::env::var("SystemDrive").unwrap();
+    // أول لفّتين قراءة بيكفوا
+    let b = bench::bench(&drive, size, &stop, |_, done| {
+        assert!(done == 0 || left() == before + 1, "الملف موجود وقت الفحص");
+        done < FILL + 2
+    });
+    let b = b.unwrap();
+    println!("{b:?}");
+    assert!(b.rows[0].read.unwrap() > 1e6 && b.rows[1].read.is_none() && !b.complete());
+    assert_eq!(left(), before, "الملف المؤقت لازم ينمسح");
+    assert!(bench::bench("?:", size, &stop, |_, _| true).is_err());
 }
 
 #[test]

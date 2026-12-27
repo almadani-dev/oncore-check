@@ -1,5 +1,6 @@
 //! الفحص التلقائي: شو بينقاس لكل قطعة، وكم حصتها من الوقت.
 use crate::{
+    bench::{Bench, Refusal},
     hand::*,
     health::{Health, Warning},
     model::{Disk, Snapshot},
@@ -92,6 +93,8 @@ pub struct DiskRun {
     pub scan: Option<Scan>,
     /// فحص السطح كله، إذا انطلب
     pub surface: Option<Surface>,
+    /// فحص السرعة، إذا انطلب. ما بيأثر على العلامة
+    pub bench: Option<Bench>,
     /// ما إلها سجل صحة، فعلامتها من القراءة
     pub flash: bool,
 }
@@ -172,7 +175,7 @@ impl DiskRun {
                 h.warnings.push(Warning::Predicted);
             }
         }
-        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan, surface: None, flash: d.flash }
+        Self { health, kind: DiskKind::of(d), read_mbps: measured.or(scan.as_ref().and_then(|s| s.mbps)), scan, surface: None, bench: None, flash: d.flash }
     }
 }
 
@@ -237,6 +240,9 @@ pub enum Notice {
     NeedsAdmin,
     /// الهارد انفصل وهو عم ينفحص
     DiskGone,
+    /// فحص السرعة ما بلّش
+    BenchRefused(Refusal),
+    BenchFailed,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -252,6 +258,7 @@ pub struct Running {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Job {
     Surface,
+    Bench,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -275,6 +282,7 @@ impl DiskRun {
     pub fn keep(&mut self, old: &Measured) {
         if let Measured::Disk(old) = old {
             self.surface = self.surface.take().or(old.surface.clone());
+            self.bench = self.bench.take().or(old.bench.clone());
         }
     }
 }

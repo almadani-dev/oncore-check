@@ -6,6 +6,7 @@ use crate::results::troubles;
 use crate::text::{count, fill, ltr, T};
 use crate::{call_with, hand, App, Nothing};
 use leptos::prelude::*;
+use oncore_device::bench::Refusal;
 use oncore_device::exam::*;
 use oncore_device::health::Health;
 use oncore_device::model::Snapshot;
@@ -104,6 +105,7 @@ pub fn reason(r: &Reason) -> (Tone, String) {
         Reason::SteadyLow(v) => (Warn, fill(T.why_steady_low, &[&percent(*v)])),
         Reason::Collapsed(v) => (Warn, fill(T.why_collapsed, &[&percent(*v)])),
         Reason::NotScanned => (Warn, T.why_not_scanned.into()),
+        Reason::BenchSpeed { read, write } => (Quiet, fill(T.why_bench, &[&mbps(*read), &mbps(*write)])),
         Reason::FlashHasNoHealth => (Quiet, T.why_flash.into()),
         Reason::SurfaceClean(b) => (Good, fill(T.why_surface_clean, &[&decimal(*b)])),
         Reason::SurfacePartial(p) => (Quiet, fill(T.why_surface_partial, &[&ltr(format!("{p:.0}%"))])),
@@ -195,6 +197,7 @@ pub fn Running(app: App) -> impl IntoView {
                         let what = match running.get().and_then(|r| r.job) {
                             None => T.exam_now,
                             Some(Job::Surface) => T.surface_now,
+                            Some(Job::Bench) => T.bench_now,
                         };
                         view! { <b>{fill(what, &[&names.get().unwrap_or_default()])}</b> }.into_any()
                     }
@@ -269,6 +272,10 @@ fn Notes(app: App) -> impl IntoView {
             Notice::LowBattery => T.low_battery,
             Notice::NeedsAdmin => T.needs_admin,
             Notice::DiskGone => T.disk_gone,
+            Notice::BenchRefused(Refusal::Failing) => T.bench_failing,
+            Notice::BenchRefused(Refusal::NoRoom) => T.bench_no_room,
+            Notice::BenchRefused(Refusal::NoVolume) => T.bench_no_volume,
+            Notice::BenchFailed => T.bench_failed,
         };
         view! { <p class="note warn" role="status"><Icon path=icons::WARN/>{text}</p> }
     })

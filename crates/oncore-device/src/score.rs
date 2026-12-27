@@ -43,6 +43,8 @@ pub enum Reason {
     SurfaceClean(u64),
     SurfacePartial(f64),
     SurfaceErrors(u64),
+    /// أكبر سرعة بفحص السرعة، ميجا بالثانية
+    BenchSpeed { read: f64, write: f64 },
     /// بطّل يرد وهو عم ينقرأ
     SurfaceSilent,
     /// الفلاشات ما إلها سجل صحة
@@ -265,6 +267,9 @@ fn disk(d: &DiskRun) -> Score {
             Some(normal) => limit(70, Reason::ReadSlow { mbps, normal }),
             None => limit(100, Reason::ReadSpeed(mbps)),
         }
+    }
+    if let Some((read, write)) = d.bench.as_ref().and_then(|b| b.rows[0].read.zip(b.rows[0].write)) {
+        limit(100, Reason::BenchSpeed { read: read / 1e6, write: write / 1e6 });
     }
     let class = match (d.kind, d.read_mbps) {
         (DiskKind::Hdd, _) => Some(Class::Weak),

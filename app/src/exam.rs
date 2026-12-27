@@ -1,9 +1,10 @@
 //! الفحص على الجهاز نفسه: كل قطعة وحملها، والوقت، والشاحن، والإيقاف. الترتيب بـ `oncore_device::sequence`.
 use crate::elevated;
 use crate::reader::{lock, within, State};
+use oncore_device::bench::{allowed, Bench as Speeds, Refusal, FILL, ROUNDS};
 use oncore_device::{exam::*, health::*, model::*, score::score, sequence::*, surface::*};
 use oncore_windows::stress::{battery, cpu, disk, gpu, ram, Ctl};
-use oncore_windows::{live, speed};
+use oncore_windows::{bench::bench, live, speed};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn};
@@ -151,6 +152,61 @@ pub fn start_surface(state: &Arc<State>, owner: isize, index: u32) {
     });
 }
 
+/// أحجام الملف المؤقت اللي منقبلها
+const SIZES: [u64; 2] = [256 << 20, 1 << 30];
+
+/// بيكتب ملف مؤقت. الواجهة بتسأل المستخدم، والشروط بتنفحص هون: القسم على نفس الهارد، والهارد بيتحمّل
+pub fn start_bench(state: &Arc<State>, owner: isize, index: u32, volume: String, size: u64, agreed: bool) {
+    if !agreed || !SIZES.contains(&size) {
+        return;
+    }
+    let s = state.snapshot();
+    let refusal = s.disks.ready().and_then(|all| {
+        let disk = all.disks.iter().find(|d| d.index == Some(index))?;
+        let free = all.volumes.iter().find(|v| v.disk == Some(index) && v.device_id.as_deref() == Some(&volume)).and_then(|v| v.free_space);
+        Some(allowed(disk, free, size).err())
+    });
+    match refusal {
+        Some(None) => {}
+        why => {
+            let why = why.flatten().unwrap_or(Refusal::NoVolume);
+            return state.change(|s| s.exam.notice = Some(Notice::BenchRefused(why)));
+        }
+    }
+    job(state, owner, index, Job::Bench, move |run| {
+        let s = run.state;
+        s.exam.begin(Duration::ZERO);
+        let each = |now: &Speeds, done: u32| {
+            *lock(&s.bench) = Some((now.clone(), done));
+            !run.stopped()
+        };
+        let done = if s.snapshot().demo { Ok(demo_bench(size, &volume, each)) } else { bench(&volume, size, &s.exam.stop, each) };
+        match done {
+            // وقّفه بالنص: أرقام ناقصة ما بتنحفظ
+            Ok(b) if b.complete() => s.update_disk(index, |d| d.bench = Some(b)),
+            Ok(_) => {}
+            Err(_) => s.change(|s| s.exam.notice = Some(Notice::BenchFailed)),
+        }
+    });
+}
+
+fn demo_bench(size: u64, volume: &str, mut each: impl FnMut(&Speeds, u32) -> bool) -> Speeds {
+    let mut out = Speeds { size, volume: volume.into(), ..Default::default() };
+    let speeds = [(3480e6, 3010e6), (2240e6, 2190e6), (512e6, 431e6), (58e6, 187e6)];
+    for step in 0..=26u32 {
+        if step > FILL {
+            let (row, write) = ((step - FILL - 1) / ROUNDS % 4, (step - FILL - 1) / ROUNDS >= 4);
+            let r = &mut out.rows[row as usize];
+            *(if write { &mut r.write } else { &mut r.read }) = Some(if write { speeds[row as usize].1 } else { speeds[row as usize].0 });
+        }
+        if !each(&out, step) {
+            break;
+        }
+        sleep(Duration::from_millis(350));
+    }
+    out
+}
+
 /// خريطة تمثيلية بعشر ثواني
 fn demo_surface(mut each: impl FnMut(&Surface) -> bool) {
     const MB: u64 = 166 << 20;
@@ -197,6 +253,7 @@ impl Drop for Finish<'_> {
     fn drop(&mut self) {
         unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
         *lock(&self.0.surface) = None;
+        *lock(&self.0.bench) = None;
         self.0.change(|s| s.exam.running = None);
         self.0.exam.on.store(false, SeqCst);
     }

@@ -3,7 +3,7 @@ name = "oncore-windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Reads the computer from Windows into the types of oncore-device. Reads only, writes nothing"
+description = "Reads the computer from Windows into the types of oncore-device. Reads only, except the speed test and its temporary file"
 
 [dependencies]
 kamwatt-core = { path = "../kamwatt-core" }
