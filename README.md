@@ -11,7 +11,7 @@
 
 ## التنزيل
 
-نزّل `oncore-check.exe` من صفحة [Releases](https://github.com/almadani-dev/oncore-check/releases) وافتحه.
+نزّل `oncore-check.exe` من صفحة [Releases](https://github.com/almadani-dev/oncore-checker/releases) وافتحه.
 
 > **نسخة تجريبية، ولسا مش موقّعة رقمياً.** إذا «التحكم الذكي في التطبيقات» شغّال على جهازك، ويندوز رح يحظرها. ما تطفّي الحماية عشانها: استنّى النسخة الموقّعة. وبصمة الملف (SHA256) موجودة جنبه لتتأكد منه.
 
@@ -95,7 +95,7 @@ cargo test --release --workspace --exclude oncore-ui
 | `xtask/` | أدوات البناء والتصوير |
 | `fixtures/` | قراءات من جهاز حقيقي بدون أرقام تسلسلية، للتطوير والاختبار |
 
-لقيت مشكلة؟ [افتح Issue](https://github.com/almadani-dev/oncore-check/issues).
+لقيت مشكلة؟ [افتح Issue](https://github.com/almadani-dev/oncore-checker/issues).
 
 ## شكر ورخصة
 
@@ -111,7 +111,7 @@ cargo test --release --workspace --exclude oncore-ui
 
 **OnCore Check (فاحص)** is a free Windows app that inspects laptops and monitors and tells you the condition of every part. One file, no install, works offline.
 
-**Download:** get `oncore-check.exe` from [Releases](https://github.com/almadani-dev/oncore-check/releases) and open it.
+**Download:** get `oncore-check.exe` from [Releases](https://github.com/almadani-dev/oncore-checker/releases) and open it.
 
 > **Pre-release, not code-signed yet.** Windows blocks it when Smart App Control is on. Do not turn that protection off for this app; wait for a signed build. The file's SHA256 is published next to it.
 
