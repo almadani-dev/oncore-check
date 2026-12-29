@@ -9,7 +9,19 @@
 
 <p align="center"><a href="#english">English</a></p>
 
-> **قيد التطوير.** لسا ما في نسخة للتنزيل. لما تجهز أول نسخة بتلاقيها بصفحة [Releases](https://github.com/almadani-dev/oncore-check/releases).
+## التنزيل
+
+نزّل `oncore-check.exe` من صفحة [Releases](https://github.com/almadani-dev/oncore-check/releases) وافتحه.
+
+> **نسخة تجريبية، ولسا مش موقّعة رقمياً.** إذا «التحكم الذكي في التطبيقات» شغّال على جهازك، ويندوز رح يحظرها. ما تطفّي الحماية عشانها: استنّى النسخة الموقّعة. وبصمة الملف (SHA256) موجودة جنبه لتتأكد منه.
+
+<p align="center">
+<img src="docs/screens/check.png" alt="الفحص والمراقبة: بطاقة وعلامة لكل قطعة" width="32%" align="top">
+<img src="docs/screens/watt.png" alt="كم واط: سحب الكهربا وتكلفته" width="32%" align="top">
+<img src="docs/screens/net.png" alt="استهلاك النت: كل يوم وكل برنامج وكل شبكة" width="32%" align="top">
+</p>
+
+<p align="center">الصور من البرنامج نفسه على بيانات تجريبية.</p>
 
 ## لمين؟
 
@@ -99,7 +111,9 @@ cargo test --release --workspace --exclude oncore-ui
 
 **OnCore Check (فاحص)** is a free Windows app that inspects laptops and monitors and tells you the condition of every part. One file, no install, works offline.
 
-> **In development.** There is no download yet. The first version will appear under [Releases](https://github.com/almadani-dev/oncore-check/releases).
+**Download:** get `oncore-check.exe` from [Releases](https://github.com/almadani-dev/oncore-check/releases) and open it.
+
+> **Pre-release, not code-signed yet.** Windows blocks it when Smart App Control is on. Do not turn that protection off for this app; wait for a signed build. The file's SHA256 is published next to it.
 
 **Working now**
 

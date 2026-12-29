@@ -1,0 +1,46 @@
+# بيبني وبيختبر على ويندوز، وبيرفع الملف مع بصمته على Releases. بيشتغل بس لما ينرفع tag مثل v0.1.0
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+defaults:
+  run:
+    shell: bash
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      # رقم النسخة لازم يطابق البرنامج، والملاحظات لازم تكون مكتوبة
+      - name: version
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
+      - name: build
+        run: rustup target add wasm32-unknown-unknown && cargo xtask build
+      - name: test
+        timeout-minutes: 12
+        run: cargo test --release --no-fail-fast --workspace --exclude oncore-ui
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist && cp target/release/oncore-check.exe LICENSE THIRD-PARTY.txt dist/
+          cd dist && sha256sum oncore-check.exe | tee SHA256.txt
+          pre=; case "$GITHUB_REF_NAME" in v0.*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag $pre \
+            --title "OnCore Check $GITHUB_REF_NAME" --notes-file "../docs/releases/$GITHUB_REF_NAME.md" \
+            oncore-check.exe SHA256.txt LICENSE THIRD-PARTY.txt

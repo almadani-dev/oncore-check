@@ -11,7 +11,7 @@ Lucide icons (ISC) - ui/src/icons.rs
   Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT)
   All other copyright (c) for Lucide are held by Lucide Contributors 2026
 
-Thmanyah typeface - embedded in official builds only, not part of this repository
+Thmanyah typeface - only in builds made with ONCORE_FONTS, not part of this repository or its GitHub releases
   Copyright (c) 2026 Thmanyah for Publishing and Distribution
   The font files may not be extracted or redistributed.
 

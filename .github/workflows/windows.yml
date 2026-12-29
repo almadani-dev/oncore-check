@@ -1,4 +1,4 @@
-# بيبني على ويندوز، بيختبر، بيفتح البرنامج وبيصوّره، وبيكتب النتيجة على فرع ci-results.
+# بيبني على ويندوز، بيختبر، بيفتح البرنامج وبيصوّره، وبيكتب النتيجة على فرع ci-results (إلا بناء main: بصفحة Actions بس).
 name: windows
 on:
   workflow_dispatch:
@@ -92,6 +92,7 @@ jobs:
             echo "- الملف الجاهز: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (تحت Artifacts)"
           } > out/summary.md
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$GITHUB_REF_NAME" = main ] && exit 0
           rm -f out/test.txt out/build.txt out/shots.txt
           cd out && git init -q -b ci-results && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "ci: ${GITHUB_SHA::7}"
