@@ -64,6 +64,11 @@ impl DiskHealth {
         self.spinning.unwrap_or_else(|| self.attributes.iter().any(|a| matches!(a.id, 3 | 7 | 8 | 10)))
     }
 
+    /// الخلايا الاحتياطية، إذا هي اللي نزّلت الصحة أكثر من العمر
+    pub fn low_spare(&self) -> Option<u8> {
+        self.spare_pct.filter(|s| *s < self.life_left_pct.unwrap_or(100))
+    }
+
     /// صحة الهارد بالمية. فاضي: ‏SSD ما بيقول عمره، فما بنقول عنه 100
     pub fn percent(&self) -> Option<u8> {
         let losses = self.losses();
@@ -75,7 +80,7 @@ impl DiskHealth {
         };
         // هون الهارد نفسه بيقول «انتبه مني». القطاعات محسوبة فوق
         let alarm = self.warnings.iter().any(|w| !matches!(w, Warning::Reallocated(_) | Warning::Pending(_)));
-        Some(life.min(left).min(if alarm { 30 } else { 100 }))
+        Some(life.min(left).min(self.low_spare().unwrap_or(100)).min(if alarm { 30 } else { 100 }))
     }
 
     /// عمر SSD على SATA. `card` جواب IDENTIFY، و`page` صفحة 7 من Device Statistics (الاثنين معيار ATA).
@@ -238,6 +243,16 @@ mod tests {
                 ..Default::default()
             }
         );
+    }
+
+    /// ‏Hard Disk Sentinel بياخد الأقل بين العمر الباقي والخلايا الاحتياطية
+    #[test]
+    fn nvme_health_is_the_lower_of_life_and_spare() {
+        for (used, spare, want) in [(1, 87, 87), (0, 100, 100), (13, 100, 87), (30, 90, 70), (255, 100, 0)] {
+            let mut b = nvme();
+            (b[5], b[3]) = (used, spare);
+            assert_eq!(from_nvme(&b).unwrap().percent(), Some(want), "{used} {spare}");
+        }
     }
 
     #[test]

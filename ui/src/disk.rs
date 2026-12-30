@@ -308,7 +308,10 @@ pub fn DriveLog(card: Card, app: App) -> impl IntoView {
 pub fn HealthNote(card: Card, app: App) -> impl IntoView {
     let shown = Memo::new(move |_| {
         app.snap.with(|s| match &of(card, s)?.health {
-            Health::Ready(h) => Some((meaning(h), h.percent(), h.losses().into_iter().map(loss).collect::<Vec<_>>())),
+            Health::Ready(h) => {
+                let spare = h.low_spare().map(|p| (Tone::Quiet, spare(p)));
+                Some((meaning(h), h.percent(), h.losses().into_iter().map(|l| (Tone::Warn, loss(l))).chain(spare).collect::<Vec<_>>()))
+            }
             _ => None,
         })
     });
@@ -317,7 +320,7 @@ pub fn HealthNote(card: Card, app: App) -> impl IntoView {
             <div class="say">
                 <p class=format!("mark n {}", tone.class())><Icon path=tone.icon()/>{percent.map_or_else(|| T.unknown.to_string(), |p| fill(T.health_pct, &[&format!("{p}%")]))}</p>
                 <p>{text}</p>
-                <ul class="why">{losses.into_iter().map(|l| view! { <li class="warn"><Icon path=Tone::Warn.icon()/><span>{l}</span></li> }).collect_view()}</ul>
+                <ul class="why">{losses.into_iter().map(|(tone, l)| view! { <li class=tone.class()><Icon path=tone.icon()/><span>{l}</span></li> }).collect_view()}</ul>
             </div>
         </section>
     })
@@ -328,7 +331,11 @@ pub fn summary(card: Card, s: &Snapshot) -> Vec<String> {
     let Some(Health::Ready(h)) = of(card, s).map(|d| &d.health) else { return vec![] };
     let percent = h.percent().map(|p| fill(T.health_pct, &[&format!("{p}%")]));
     let hours = h.power_on_hours.map(|n| format!("{}: {}", T.hours_on, count(n, &T.hours)));
-    percent.into_iter().chain(hours).chain(h.losses().into_iter().map(|l| loss(l).trim_end_matches('.').to_string())).collect()
+    percent.into_iter().chain(hours).chain(h.low_spare().map(spare)).chain(h.losses().into_iter().map(|l| loss(l).trim_end_matches('.').to_string())).collect()
+}
+
+pub fn spare(p: u8) -> String {
+    format!("{}: {}", T.spare, ltr(format!("{p}%")))
 }
 
 pub fn loss((id, n, pct): (u8, u64, f64)) -> String {

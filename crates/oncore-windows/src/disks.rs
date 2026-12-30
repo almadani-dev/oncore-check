@@ -1,8 +1,9 @@
 //! الهاردات: المواصفات والصحة. قراءة بس، وما بننفتح أي ملف.
-use crate::{text, Res, Wmi};
+use crate::{from_wide, text, Res, Wmi};
 use oncore_device::{
+    bridge::{Bridge, Step},
     facts::clean,
-    health::{from_ata, from_nvme, Health},
+    health::{from_ata, from_nvme, DiskHealth, Health},
     model::*,
 };
 use serde::Deserialize;
@@ -11,6 +12,7 @@ use std::ffi::c_void;
 use std::hash::{BuildHasher, Hash};
 use std::sync::OnceLock;
 use windows::core::{Owned, HSTRING};
+use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_Get_Device_IDW, CM_Get_Parent, CR_SUCCESS};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, GENERIC_READ, GENERIC_WRITE, HANDLE};
 use windows::Win32::Storage::IscsiDisc::*;
 use windows::Win32::Storage::FileSystem::{BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
@@ -44,7 +46,7 @@ pub fn read() -> Res<Disks> {
             let card = index.filter(|_| external).and_then(described).unwrap_or_default();
             Disk {
                 external,
-                flash: external && (card.removable || r.bus_type == Some(12)),
+                flash: external && (r.bus_type == Some(12) || card.removable && index.and_then(bridge).is_none()),
                 key: mark(&(r.unique_id, r.serial_number, r.size)),
                 friendly_name: r.friendly_name.and_then(|s| clean(&s)),
                 media_type: named(r.media_type, &[(3, "HDD"), (4, "SSD"), (5, "SCM")]),
@@ -144,9 +146,28 @@ fn word(b: &[u8], at: usize) -> usize {
 
 /// ‏"C:" ← رقم الهارد
 fn disk_of(letter: &str) -> Option<u32> {
+    number(&format!(r"\\.\{letter}"))
+}
+
+fn number(path: &str) -> Option<u32> {
     let mut out = [0u8; 12];
-    ask(&open(&format!(r"\\.\{letter}"), 0).ok()?, IOCTL_STORAGE_GET_DEVICE_NUMBER, &[], &mut out).ok()?;
+    ask(&open(path, 0).ok()?, IOCTL_STORAGE_GET_DEVICE_NUMBER, &[], &mut out).ok()?;
     Some(word(&out, 4) as u32)
+}
+
+/// القطعة اللي الهارد مشبوك فيها: ‏"USB\VID_0BDA&PID_9210\..." لعلبة. فيه رقم تسلسلي، وما بيطلع من هون
+fn parent(index: u32) -> Option<String> {
+    let names = signature();
+    let mine = names.split(|c| *c == 0).find(|n| !n.is_empty() && number(&from_wide(n)) == Some(index))?;
+    let below = crate::ports::node(&[mine, &[0]].concat())?;
+    let (mut above, mut id) = (0, [0u16; 512]);
+    let found = unsafe { CM_Get_Parent(&mut above, below, 0) == CR_SUCCESS && CM_Get_Device_IDW(above, &mut id, 0) == CR_SUCCESS };
+    found.then(|| from_wide(&id))
+}
+
+/// علبة USB فيها هارد NVMe، ومنعرف أمرها
+fn bridge(index: u32) -> Option<Bridge> {
+    parent(index).and_then(|p| Bridge::of(&p))
 }
 
 fn words(list: &[u32]) -> Vec<u8> {
@@ -222,20 +243,31 @@ fn direct(h: &Owned<HANDLE>, t: Task) -> windows::core::Result<Vec<u8>> {
 
 /// نفس الأمر لهارد جوّا علبة USB: المعيار اسمه SAT، والعلبة هي اللي بتترجمه
 fn through_usb(h: &Owned<HANDLE>, t: Task) -> windows::core::Result<Vec<u8>> {
+    // ‏ATA PASS-THROUGH (16): قراءة PIO، وقطاع واحد من الهارد
+    let [low, mid, high] = t.lba;
+    scsi(h, &[0x85, 4 << 1 | t.wide as u8, 0x0E, 0, t.feature, 0, 1, 0, low, 0, mid, 0, high, 0xA0, t.command, 0], None)
+}
+
+/// هارد NVMe جوّا علبة: أمر شريحتها
+fn through_bridge(h: &Owned<HANDLE>, b: Bridge) -> Option<DiskHealth> {
+    let one = |s: Step| scsi(h, &s.cdb, s.send.as_ref()).ok().filter(|a| !a.is_empty());
+    b.health(&b.steps().into_iter().map(one).collect::<Option<Vec<_>>>()?)
+}
+
+/// أمر واحد ومعه 512 بايت: `send` بتنبعت، وبدونها بنقرأ. جواب فاضي: انرفض
+fn scsi(h: &Owned<HANDLE>, cdb: &[u8], send: Option<&[u8; 512]>) -> windows::core::Result<Vec<u8>> {
     #[repr(C)]
     struct Ask(SCSI_PASS_THROUGH, [u8; 32], [u8; 512]);
-    let mut a = Ask(Default::default(), [0; 32], [0; 512]);
+    let mut a = Ask(Default::default(), [0; 32], *send.unwrap_or(&[0; 512]));
     a.0.Length = size_of::<SCSI_PASS_THROUGH>() as u16;
     a.0.SenseInfoLength = 32;
     a.0.SenseInfoOffset = std::mem::offset_of!(Ask, 1) as u32;
-    a.0.DataIn = SCSI_IOCTL_DATA_IN as u8;
+    a.0.DataIn = if send.is_some() { SCSI_IOCTL_DATA_OUT } else { SCSI_IOCTL_DATA_IN } as u8;
     a.0.DataTransferLength = 512;
     a.0.TimeOutValue = SECONDS;
     a.0.DataBufferOffset = std::mem::offset_of!(Ask, 2);
-    // ‏ATA PASS-THROUGH (16): قراءة PIO، وقطاع واحد من الهارد
-    a.0.CdbLength = 16;
-    let [low, mid, high] = t.lba;
-    a.0.Cdb = [0x85, 4 << 1 | t.wide as u8, 0x0E, 0, t.feature, 0, 1, 0, low, 0, mid, 0, high, 0xA0, t.command, 0];
+    a.0.CdbLength = cdb.len() as u8;
+    a.0.Cdb[..cdb.len()].copy_from_slice(cdb);
     pass(h, IOCTL_SCSI_PASS_THROUGH, &mut a)?;
     Ok(if a.0.ScsiStatus == 0 { a.2.to_vec() } else { vec![] })
 }
@@ -286,8 +318,9 @@ fn ata_sector(h: &Owned<HANDLE>, feature: u8) -> windows::core::Result<Vec<u8>> 
 /// بنجرّب بدون صلاحية أول. ويندوز بيطلب فتح للكتابة لأوامر SMART نفسها، وما بنبعت أي أمر كتابة
 pub fn health(index: u32) -> Health {
     let path = format!(r"\\.\PhysicalDrive{index}");
+    let chip = bridge(index);
     // فلاشة أو كرت: ما إلها سجل، وفي منها بيعلّق على أوامر ما بيعرفها
-    if described(index).is_some_and(|c| c.removable) {
+    if chip.is_none() && described(index).is_some_and(|c| c.removable) {
         return Health::Unsupported;
     }
     let refused = |e: &windows::core::Error| e.code() == ERROR_ACCESS_DENIED.to_hresult();
@@ -310,6 +343,10 @@ pub fn health(index: u32) -> Health {
             Err(e) => denied |= refused(&e),
         }
         if access != 0 {
+            // في علب بتاخد NVMe أو SATA: إذا ما زبط منكمّل على طريقة SATA
+            if let Some(d) = chip.and_then(|b| through_bridge(&h, b)) {
+                return Health::Ready(d);
+            }
             let card = card(&h);
             let (sector, log): (fn(&_, u8) -> _, fn(&_, Task) -> _) = if card.usb {
                 (|h, feature| through_usb(h, smart(feature)), through_usb)
@@ -328,5 +365,20 @@ pub fn health(index: u32) -> Health {
         Health::NeedsAdmin
     } else {
         Health::Unsupported
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// الاسم فيه رقم تسلسلي، ونتيجة البناء بتنشاف: ما بينطبع
+    #[test]
+    fn windows_says_where_a_drive_is_plugged() {
+        let index = disk_of("C:").unwrap();
+        let bus = parent(index).and_then(|p| p.split_once('\\').map(|(bus, _)| bus.to_string()));
+        println!("{bus:?}");
+        assert!(bus.is_some_and(|b| !b.is_empty()));
+        assert!(parent(9_999).is_none());
     }
 }

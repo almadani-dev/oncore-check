@@ -85,6 +85,7 @@ pub fn reason(r: &Reason) -> (Tone, String) {
         }
         Reason::SuddenDrop(p) => (Bad, fill(T.why_drop, &[&format!("{p:.0}%")])),
         Reason::LifeLeft(p) => (Quiet, fill(T.life_left, &[&format!("{p}%")])),
+        Reason::SpareLeft(p) => (Quiet, crate::disk::spare(*p)),
         Reason::LifeUnknown => (Quiet, T.why_life_unknown.into()),
         Reason::HealthUnread(Health::NeedsAdmin) => (Warn, T.why_no_admin.into()),
         Reason::HealthUnread(_) => (Quiet, T.why_health_unread.into()),

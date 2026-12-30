@@ -28,6 +28,8 @@ pub enum Reason {
     Discharged { secs: f64, used_pct: f64, avg_w: Option<f64> },
     SuddenDrop(f64),
     LifeLeft(u8),
+    /// الخلايا الاحتياطية هي اللي نزّلت الصحة
+    SpareLeft(u8),
     LifeUnknown,
     HealthUnread(Health),
     DriveWarning(Warning),
@@ -211,6 +213,9 @@ fn disk(d: &DiskRun) -> Score {
             }
             for (id, count, pct) in h.losses() {
                 limit(100, Reason::HealthLoss { id, count, pct });
+            }
+            if let Some(p) = h.low_spare() {
+                limit(100, Reason::SpareLeft(p));
             }
             match (h.life_left_pct, h.power_on_hours) {
                 (Some(p), _) => limit(100, Reason::LifeLeft(p)),
@@ -517,6 +522,15 @@ mod tests {
         // المدير انرفض: الصحة معروفة بدونه، والسطح ما انقرأ
         assert!(score(&disk(Some(97), |d, _| d.scan = None)).reasons.contains(&Reason::NotScanned));
         assert!(!score(&disk(Some(97), |_, _| ())).reasons.contains(&Reason::NotScanned));
+    }
+
+    #[test]
+    fn spare_cells_lower_the_score_and_say_so() {
+        let of = |spare| disk(Some(99), |_, h| h.spare_pct = Some(spare));
+        assert_eq!(points(of(87)), Some(87));
+        assert_eq!(points(of(100)), Some(99));
+        assert!(score(&of(87)).reasons.contains(&Reason::SpareLeft(87)));
+        assert!(!score(&of(100)).reasons.iter().any(|r| matches!(r, Reason::SpareLeft(_))));
     }
 
     #[test]

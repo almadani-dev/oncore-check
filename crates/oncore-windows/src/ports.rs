@@ -46,20 +46,27 @@ pub(crate) fn interfaces(kind: &GUID) -> Res<Vec<u16>> {
     }
 }
 
-/// مكان الموزّع: ‏"PCIROOT(0)#PCI(1400)#USBROOT(0)"
-fn place(name: &[u16]) -> Option<String> {
+/// رقم القطعة عند ويندوز، من اسمها (بصفر بآخره)
+pub(crate) fn node(name: &[u16]) -> Option<u32> {
     let mut id = [0u16; 512];
     let mut node = 0;
-    let mut path = [0u16; 1024];
     let mut kind = DEVPROPTYPE::default();
-    let size = |b: &[u16]| size_of_val(b) as u32;
     unsafe {
-        let (mut n, key): (u32, *const DEVPROPKEY) = (size(&id), &DEVPKEY_Device_InstanceId);
+        let (mut n, key): (u32, *const DEVPROPKEY) = (size_of_val(&id) as u32, &DEVPKEY_Device_InstanceId);
         let r = CM_Get_Device_Interface_PropertyW(PCWSTR(name.as_ptr()), key, &mut kind, Some(id.as_mut_ptr().cast()), &mut n, 0);
         (r == CR_SUCCESS).then_some(())?;
         let r = CM_Locate_DevNodeW(&mut node, PCWSTR(id.as_ptr()), CM_LOCATE_DEVNODE_NORMAL);
-        (r == CR_SUCCESS).then_some(())?;
-        let mut n = size(&path);
+        (r == CR_SUCCESS).then_some(node)
+    }
+}
+
+/// مكان الموزّع: ‏"PCIROOT(0)#PCI(1400)#USBROOT(0)"
+fn place(name: &[u16]) -> Option<String> {
+    let mut path = [0u16; 1024];
+    let mut kind = DEVPROPTYPE::default();
+    let node = node(name)?;
+    unsafe {
+        let mut n = size_of_val(&path) as u32;
         let r = CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_LocationPaths, &mut kind, Some(path.as_mut_ptr().cast()), &mut n, 0);
         (r == CR_SUCCESS).then_some(())?;
     }

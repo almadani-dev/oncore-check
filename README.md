@@ -40,7 +40,7 @@
 | **صحة الهارد والبطارية** | نسبة صحة للهارد مع سبب كل نقص، وسجل SMART كامل، وسعة البطارية مقابل الأصلية |
 | **سطح الهارد** | بيقرأ كل الهارد وبيرسم خريطته: وين سريع، وين بطيء، ووين ما انقرأ |
 | **سرعة الهارد** | قراءة وكتابة، ملفات كبيرة وقطع صغيرة، بنفس شروط برامج القياس المعروفة |
-| **هاردات خارجية وفلاشات** | بتطلع لحالها أول ما تنشبك، ولكل وحدة علامة وتقرير لحالها |
+| **هاردات خارجية وفلاشات** | بتطلع لحالها أول ما تنشبك، ولكل وحدة علامة وتقرير لحالها. وصحة هارد NVMe جوّا علبة USB بشريحة Realtek RTL9210 |
 | **هل الجهاز مقفول؟** | مربوط بشركة، مشفّر بـ BitLocker، أو ويندوز مش مفعّل |
 | **الشاشات الخارجية** | بتطلع لحالها أول ما تنشبك: الحجم، سنة الصنع، وإذا شغالة أقل من قدرتها |
 | **قياس سرعة خفيف** | المعالج والرام والهارد، حوالي 6 ثواني |
@@ -130,7 +130,7 @@ cargo test --release --workspace --exclude oncore-ui
 - Disk health as a percentage with a reason for every loss, the full SMART table, and battery capacity against its design
 - A full surface read drawn as a map: fast, slow and unreadable areas
 - A disk speed test, read and write, large files and small blocks, under the same conditions as the well-known tools
-- External drives and USB sticks appear as soon as they are plugged in, each with its own score and report
+- External drives and USB sticks appear as soon as they are plugged in, each with its own score and report, including the health of an NVMe drive in a Realtek RTL9210 USB enclosure
 - Lock checks: company management, Autopilot, BitLocker, Windows activation
 - External monitors appear as soon as they are plugged in
 - A light speed test of the CPU, memory and system disk
